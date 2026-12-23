@@ -21,10 +21,10 @@
   - Startup View Mode: `Full`, `Medium`, `Compact`
   - Auto-show Mode & Duration (`With InfoBar`, `5–30 s`, `Always`, `Off`)
   - Refresh Interval (`0.5 s` – `3.0 s`), Units (`Auto`, `kbit/s`, `Mbit/s`)
-  - Measurement Engine (`ES Payload 184/188`, `TS Raw 188B`, `C++ PES`, `IPTV Net-RX`)
+  - Measurement Engine (`ES Payload 184/188`, `TS Raw 188B`, `IPTV Net-RX`)
   - Background Transparency (`Semi`, `Solid`, `Glass`), Video Bar Max Scale (`15–80 Mbit/s`)
   - Export report to `/tmp/bitratepro_report.txt` & open Signal Finder / Satfinder
-- **Universal Compatibility:** Works out-of-the-box on **Octagon SF8008**, **Vu+**, **Dreambox**, **Zgemma**, and other OpenATV / OpenPLi / OE-Alliance images (`Architecture: all` `.ipk`).
+- **Universal Compatibility:** Standalone plugin (`Architecture: all` `.ipk`) for **Octagon SF8008**, **Vu+**, **Dreambox**, **Zgemma**, OpenATV, OpenPLi, and other Enigma2 images — installs completely independently without replacing or conflicting with any other plugin.
 
 ---
 
@@ -69,4 +69,4 @@ Generates `enigma2-plugin-extensions-bitratepro_1.0.0_all.ipk`.
 
 ## License
 
-Legacy C++ helper files (`src/bitratepro/bitratecalc/`) retain their original **CC BY-NC-SA 3.0** header notice by Dr.Best (2010). See [LICENSE.txt](LICENSE.txt) for repository license details.
+Released under the **GNU General Public License v3.0 (GPLv3)**. See [LICENSE.txt](LICENSE.txt) for details.

@@ -17,21 +17,12 @@ ARCH = "all"
 PREINST_SCRIPT = """#!/bin/sh
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/BitratePro"
 rm -rf "$PLUGIN_DIR/__pycache__" "$PLUGIN_DIR"/*.pyc "$PLUGIN_DIR"/*.pyo 2>/dev/null || true
-if [ -f "$PLUGIN_DIR/bitratecalc.so" ]; then
-    cp -f "$PLUGIN_DIR/bitratecalc.so" /tmp/.bitratepro_calc.so.bak 2>/dev/null || true
-fi
 exit 0
 """
 
 POSTINST_SCRIPT = """#!/bin/sh
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/BitratePro"
-if [ ! -f "$PLUGIN_DIR/bitratecalc.so" ] && [ -f /tmp/.bitratepro_calc.so.bak ]; then
-    if command -v python3 >/dev/null 2>&1; then
-        cp -f /tmp/.bitratepro_calc.so.bak "$PLUGIN_DIR/bitratecalc.so"
-        python3 -c "import sys; sys.path.insert(0, '$PLUGIN_DIR'); import bitratecalc" >/dev/null 2>&1 || rm -f "$PLUGIN_DIR/bitratecalc.so"
-    fi
-fi
-rm -rf "$PLUGIN_DIR/__pycache__" "$PLUGIN_DIR"/*.pyc "$PLUGIN_DIR"/*.pyo /tmp/.bitratepro_calc.so.bak 2>/dev/null || true
+rm -rf "$PLUGIN_DIR/__pycache__" "$PLUGIN_DIR"/*.pyc "$PLUGIN_DIR"/*.pyo 2>/dev/null || true
 echo "BitratePro installed successfully. Restart Enigma2 GUI to load changes."
 exit 0
 """
@@ -159,8 +150,6 @@ def build_control_tar_gz(version):
 		"Maintainer: andrejicd\n"
 		f"Architecture: {ARCH}\n"
 		"Source: https://github.com/andrejicd/BitratePro\n"
-		"Replaces: enigma2-plugin-extensions-bitrateviewer\n"
-		"Conflicts: enigma2-plugin-extensions-bitrateviewer\n"
 	)
 	buf = io.BytesIO()
 	now = int(time.time())
@@ -173,11 +162,11 @@ def build_control_tar_gz(version):
 
 
 def _should_pack_plugin_file(rel_parts, filename):
-	if not rel_parts or rel_parts[0] in ("bitratecalc", "__pycache__", "locale"):
+	if not rel_parts or rel_parts[0] in ("__pycache__", "locale"):
 		return False
 	if filename in ("Makefile", "Makefile.am", "Makefile.in"):
 		return False
-	return filename.endswith((".py", ".info", ".png", ".xml", ".so"))
+	return filename.endswith((".py", ".info", ".png", ".xml"))
 
 
 def _pack_locales_into_tar(tar, added_dirs, plugin_src_dir, now):
@@ -210,7 +199,7 @@ def build_data_tar_gz(plugin_src_dir):
 				_ensure_tar_dirs(tar, added_dirs, os.path.dirname(arc_path), now)
 				with open(full_path, "rb") as src_file:
 					payload = src_file.read()
-				mode = 0o755 if fname.endswith(".so") else 0o644
+				mode = 0o644
 				_add_tar_bytes(tar, arc_path, payload, mode=mode, mtime=os.path.getmtime(full_path))
 		_pack_locales_into_tar(tar, added_dirs, plugin_src_dir, now)
 	return buf.getvalue()

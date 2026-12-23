@@ -176,7 +176,6 @@ def init_plugin_config():
 		choices=[
 			("ts_payload", "Čist ES Payload (184/188 TS Demux)"),
 			("ts_raw", "Ukupan TS PID protok (188B TS Demux)"),
-			("cpp_pes", "C++ PES čitač (bitratecalc.so)"),
 			("net_only", "Mrežni protok interfejsa (IPTV / LAN)"),
 		],
 	)

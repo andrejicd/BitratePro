@@ -31,14 +31,6 @@ from .positioner import BitrateProPositioner
 from .pydemux import PyBitrateCalculator
 from .skins import build_dashboard_skin, build_medium_skin, build_mini_skin, build_setup_skin
 
-try:
-	from .bitratecalc import eBitrateCalculator as CppBitrateCalculator
-except ImportError:
-	try:
-		from Components.Converter.bitratecalc import eBitrateCalculator as CppBitrateCalculator
-	except ImportError:
-		CppBitrateCalculator = None
-
 MAX_VALID_PID = 0x1FFF
 VIDEO_BUFFER_SIZE = 1024 * 1024
 AUDIO_BUFFER_SIZE = 128 * 1024
@@ -692,12 +684,6 @@ class BitrateProScreen(Screen):
 		interval = int(CFG.refresh_ms.value)
 		cmode = CFG.calc_mode.value
 		dvbnamespace, tsid, onid = dvb_ids
-		if cmode == "cpp_pes" and CppBitrateCalculator is not None:
-			calc = CppBitrateCalculator(pid, dvbnamespace, tsid, onid, interval, buf_size)
-			if getattr(calc, "active", True):
-				calc.callback.append(callback)
-				self._state["engine"] = "C++ PES-DEMUX"
-				return calc
 		payload_only = cmode == "ts_payload"
 		calc = PyBitrateCalculator(pid, dvbnamespace, tsid, onid, interval, buf_size, payload_only=payload_only)
 		if calc.active:
@@ -899,8 +885,6 @@ class BitrateProScreen(Screen):
 			self._state["audio_calc"] = None
 		self._refresh_labels()
 
-
-BitrateCalculator = BitrateProScreen
 
 
 def _launch_viewer(session, view_mode=None, shared_session=None):
