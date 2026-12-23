@@ -4,6 +4,18 @@
 
 ---
 
+## Screenshots
+
+| Full Analyzer (Dashboard) | Medium (Table) |
+| :---: | :---: |
+| ![Full Analyzer](Screenshot/screenshot1.jpg) | ![Medium Table](Screenshot/screenshot2.jpg) |
+
+| Compact (Mini OSD) | Settings |
+| :---: | :---: |
+| ![Compact Mini OSD](Screenshot/screenshot3.jpg) | ![Settings](Screenshot/screenshot4.jpg) |
+
+---
+
 ## Features
 
 - **3 Display Modes (`YELLOW` button to cycle):**
