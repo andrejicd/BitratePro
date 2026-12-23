@@ -280,7 +280,7 @@ class BitrateProScreen(Screen):
 		self["video_bar"] = ProgressBar()
 		if not (is_float and self._state["overlay"]):
 			self["key_red"] = Label(tr("exit"))
-			self["key_green"] = Label(tr("reset"))
+			self["key_green"] = Label("Reset" if mode == "compact" else tr("reset"))
 			self["key_yellow"] = Label(yellow_lbl)
 			self["key_blue"] = Label(tr("settings"))
 		if mode == "compact":
