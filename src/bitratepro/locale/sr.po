@@ -1,0 +1,75 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: BitratePro 1.0.0\n"
+"POT-Creation-Date: 2026-12-22 10:00+0100\n"
+"PO-Revision-Date: 2026-12-22 10:25+0100\n"
+"Last-Translator: BitratePro Contributors\n"
+"Language-Team: Serbian\n"
+"Language: sr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Waiting for stream info..."
+msgstr "Čekanje informacija o strimu..."
+
+msgid "kbit/s"
+msgstr "kbit/s"
+
+msgid "Cur"
+msgstr "Tren"
+
+msgid "Min"
+msgstr "Min"
+
+msgid "Max"
+msgstr "Maks"
+
+msgid "Avg"
+msgstr "Pros"
+
+msgid "Video:"
+msgstr "Video:"
+
+msgid "Audio:"
+msgstr "Audio:"
+
+msgid "Stream:"
+msgstr "Strim:"
+
+msgid "N/A"
+msgstr "N/D"
+
+msgid "Total: N/A"
+msgstr "Ukupno: N/D"
+
+msgid "Total: %s"
+msgstr "Ukupno: %s"
+
+msgid "Network: %s"
+msgstr "Mreža: %s"
+
+msgid "Network: measuring..."
+msgstr "Mreža: merenje..."
+
+msgid "[OK/EXIT] Close  [RED] Reset"
+msgstr "[OK/EXIT] Zatvori  [CRVENO] Reset"
+
+msgid "Service stopped"
+msgstr "Servis zaustavljen"
+
+msgid "IPTV"
+msgstr "IPTV"
+
+msgid "Live DVB / Stream"
+msgstr "Uživo DVB / Strim"
+
+msgid "No active service"
+msgstr "Nema aktivnog servisa"
+
+msgid "BitratePro"
+msgstr "BitratePro"
+
+msgid "View live video and audio stream bitrate statistics"
+msgstr "Prikaz trenutnog, min, maks i prosečnog video/audio bitrejta"

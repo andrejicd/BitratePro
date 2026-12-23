@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+build/
+dist/
+*.egg-info/
+.ruff_cache/
+
+# Translations
+*.mo
+
+# C++ / Autotools / Libtool
+*.o
+*.lo
+*.la
+*.so
+.deps/
+.libs/
+Makefile
+Makefile.in
+aclocal.m4
+autom4te.cache/
+config.guess
+config.h
+config.h.in
+config.log
+config.status
+config.sub
+configure
+depcomp
+install-sh
+libtool
+ltmain.sh
+missing
+py-compile
+stamp-h1
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+
+# IPK build output
+*.ipk
+build_tmp/

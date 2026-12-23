@@ -1,0 +1,73 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: BitratePro 1.0.0\n"
+"POT-Creation-Date: 2026-12-22 10:00+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Waiting for stream info..."
+msgstr ""
+
+msgid "kbit/s"
+msgstr ""
+
+msgid "Cur"
+msgstr ""
+
+msgid "Min"
+msgstr ""
+
+msgid "Max"
+msgstr ""
+
+msgid "Avg"
+msgstr ""
+
+msgid "Video:"
+msgstr ""
+
+msgid "Audio:"
+msgstr ""
+
+msgid "Stream:"
+msgstr ""
+
+msgid "N/A"
+msgstr ""
+
+msgid "Total: N/A"
+msgstr ""
+
+msgid "Total: %s"
+msgstr ""
+
+msgid "Network: %s"
+msgstr ""
+
+msgid "Network: measuring..."
+msgstr ""
+
+msgid "[OK/EXIT] Close  [RED] Reset"
+msgstr ""
+
+msgid "Service stopped"
+msgstr ""
+
+msgid "IPTV"
+msgstr ""
+
+msgid "Live DVB / Stream"
+msgstr ""
+
+msgid "No active service"
+msgstr ""
+
+msgid "BitratePro"
+msgstr ""
+
+msgid "View live video and audio stream bitrate statistics"
+msgstr ""
