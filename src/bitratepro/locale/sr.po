@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: BitratePro 1.0.0\n"
+"Project-Id-Version: BitratePro 1.0.1\n"
 "POT-Creation-Date: 2026-12-22 10:00+0100\n"
 "PO-Revision-Date: 2026-12-22 10:25+0100\n"
 "Last-Translator: BitratePro Contributors\n"

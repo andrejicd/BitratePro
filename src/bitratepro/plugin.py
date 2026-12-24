@@ -32,6 +32,7 @@ from .autoshow import AutoShowManager
 from .positioner import BitrateProPositioner
 from .pydemux import PyBitrateCalculator
 from .skins import build_dashboard_skin, build_medium_skin, build_mini_skin, build_setup_skin
+from .updater import check_for_update
 
 MAX_VALID_PID = 0x1FFF
 VIDEO_BUFFER_SIZE = 1024 * 1024
@@ -123,6 +124,7 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("Prikaži na Plavom dugmetu (Extensions)", CFG.show_in_extensions, "Omogućava brz poziv aplikacije iz Extensions menija."),
 				("Prikaz protoka pri promeni kanala", CFG.auto_show, "Automatski prikaz: Kompaktni, Srednji (tabela) ili Puni prikaz."),
 				("Trajanje automatskog prikaza", CFG.auto_duration, "Koliko dugo ostaje automatski prikaz nakon promene kanala."),
+				("Automatska provera ažuriranja", CFG.auto_update_check, "Pri otvaranju aplikacije tiho proverava nove verzije na GitHub-u."),
 			]
 		else:
 			specs = [
@@ -137,6 +139,7 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("Show in Extensions Menu", CFG.show_in_extensions, "Show BitratePro in quick Extensions menu (Blue button)."),
 				("Show bitrate on channel change", CFG.auto_show, "Automatically show bitrate on every zap: Compact, Medium, or Full view."),
 				("Auto-show duration", CFG.auto_duration, "How long the automatic overlay stays visible after zapping."),
+				("Auto-check for updates", CFG.auto_update_check, "Silently check GitHub for newer BitratePro releases on startup."),
 			]
 		self._entries = [getConfigListEntry(lbl, item, desc) for lbl, item, desc in specs]
 		self["config"].list = self._entries
@@ -184,6 +187,7 @@ class BitrateProSetup(ConfigListScreen, Screen):
 			CFG.show_in_extensions,
 			CFG.auto_show,
 			CFG.auto_duration,
+			CFG.auto_update_check,
 		):
 			item.value = item.default
 		self._last_lang = None
@@ -367,6 +371,8 @@ class BitrateProScreen(Screen):
 		self._timers["sig"].start(1000, False)
 		self._start_monitoring(force_reset=False)
 		self._refresh_signal()
+		if not self._state["overlay"] and self._state["view_mode"] == "dashboard":
+			check_for_update(self.session, auto_check=True)
 
 	def exitViewer(self):
 		self.close(None, None)
@@ -471,6 +477,7 @@ class BitrateProScreen(Screen):
 			(tr("m_export"), "export"),
 			(tr("m_details"), "details"),
 			(tr("m_satfinder"), "satfinder"),
+			(tr("m_update"), "update"),
 			(tr("m_about"), "about"),
 		]
 		self.session.openWithCallback(self._on_menu_choice, ChoiceBox, title=tr("menu_title"), list=options)
@@ -487,6 +494,7 @@ class BitrateProScreen(Screen):
 			"export": self.exportReport,
 			"details": self.showTechDetails,
 			"satfinder": self._open_satfinder,
+			"update": lambda: check_for_update(self.session, auto_check=False),
 			"about": self._show_about,
 		}
 		fn = handlers.get(choice[1])

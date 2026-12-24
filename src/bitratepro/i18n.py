@@ -78,7 +78,15 @@ TR = {
 		"m_export": "Sačuvaj izveštaj merenja (/tmp/bitratepro_report.txt)",
 		"m_details": "Detaljne tehničke informacije o kanalu",
 		"m_satfinder": "Otvori Signal Finder (Jačina signala)",
+		"m_update": "Proveri ažuriranja (GitHub)",
 		"m_about": "O aplikaciji (BitratePro)",
+		"upd_latest": "Imate najnoviju verziju (v%s).",
+		"upd_available": "Dostupna je nova verzija v%s (trenutna: v%s).\nŽelite li da je instalirate sada?",
+		"upd_downloading": "Preuzimanje i instalacija BitratePro v%s...",
+		"upd_done_restart": "BitratePro v%s je uspešno instaliran!\nRestartovati Enigma2 GUI sada?",
+		"upd_err_net": "Greška pri povezivanju sa GitHub-om:\n",
+		"upd_err_no_ipk": "Na GitHub Release-u nije pronađen .ipk paket.",
+		"upd_err_install": "Greška pri instalaciji:\n",
 		"saved_report": "Izveštaj je uspešno sačuvan u:\n/tmp/bitratepro_report.txt",
 		"err_report": "Greška pri čuvanju izveštaja:\n",
 		"no_satfinder": "Signal Finder modul nije pronađen na ovom imidžu.",
@@ -124,7 +132,15 @@ TR = {
 		"m_export": "Export measurement report (/tmp/bitratepro_report.txt)",
 		"m_details": "Detailed channel & PID technical info",
 		"m_satfinder": "Open Signal Finder / Satfinder",
+		"m_update": "Check for updates (GitHub)",
 		"m_about": "About BitratePro",
+		"upd_latest": "You already have the latest version (v%s).",
+		"upd_available": "New version v%s is available (current: v%s).\nInstall now?",
+		"upd_downloading": "Downloading and installing BitratePro v%s...",
+		"upd_done_restart": "BitratePro v%s installed successfully!\nRestart Enigma2 GUI now?",
+		"upd_err_net": "Failed to connect to GitHub:\n",
+		"upd_err_no_ipk": "No .ipk asset found in the latest GitHub release.",
+		"upd_err_install": "Installation failed:\n",
 		"saved_report": "Report saved successfully to:\n/tmp/bitratepro_report.txt",
 		"err_report": "Failed to save report:\n",
 		"no_satfinder": "Signal Finder module is not available on this image.",
@@ -197,6 +213,7 @@ def init_plugin_config():
 		],
 	)
 	cfg.show_in_extensions = ConfigYesNo(default=True)
+	cfg.auto_update_check = ConfigYesNo(default=True)
 	cfg.auto_show = ConfigSelection(
 		default="compact",
 		choices=[
