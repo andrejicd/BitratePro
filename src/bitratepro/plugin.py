@@ -22,7 +22,9 @@ from .i18n import (
 	find_picon_path,
 	format_duration,
 	format_orbital,
+	extract_relay_namespace,
 	format_rate,
+	is_stream_relay_path,
 	read_net_rx_bytes,
 	tr,
 )
@@ -626,7 +628,12 @@ class BitrateProScreen(Screen):
 
 	def _collect_metadata(self, ref, service, s_info, pids, dvbnamespace, is_url):
 		prov = s_info.getInfoString(iServiceInformation.sProvider) if s_info else ""
-		orb = "IPTV" if is_url else format_orbital(dvbnamespace)
+		path = ref.getPath() or ""
+		if is_stream_relay_path(path):
+			r_ns = extract_relay_namespace(path)
+			orb = f"{format_orbital(r_ns)} • Relay" if r_ns > 0 else "StreamRelay"
+		else:
+			orb = "IPTV" if is_url else format_orbital(dvbnamespace)
 		spec = self._format_video_audio_spec(service, s_info)
 		pids_txt, ca_txt = self._format_ca_and_pids(s_info, pids)
 		self._meta.update(
@@ -696,11 +703,11 @@ class BitrateProScreen(Screen):
 	def _start_net_monitor(self):
 		if self._timers["active"]:
 			return
-		self._timers["rx"] = read_net_rx_bytes()
+		self._timers["rx"] = read_net_rx_bytes(loopback_only=bool(self._state.get("is_relay")))
 		self._timers["ts"] = monotonic()
 		if self._timers["rx"] is not None:
 			self._timers["active"] = True
-			self._state["engine"] = "IPTV NET-RX"
+			self._state["engine"] = "RELAY NET-LO" if self._state.get("is_relay") else "IPTV NET-RX"
 			self._timers["net"].start(int(CFG.refresh_ms.value), False)
 
 	def _start_monitoring(self, force_reset=False):
@@ -720,10 +727,13 @@ class BitrateProScreen(Screen):
 			s_info.getInfo(iServiceInformation.sAudioPID) if s_info else -1,
 		)
 		path = ref.getPath() or ""
-		is_iptv = ("://" in path) or (CFG.calc_mode.value == "net_only")
-		dvb_ids = (-1, -1, -1) if path else (ref.getData(4), ref.getData(2), ref.getData(3))
+		is_relay = is_stream_relay_path(path)
+		is_url = "://" in path
+		is_iptv = (CFG.calc_mode.value == "net_only") or (is_url and not is_relay)
+		self._state["is_relay"] = is_relay
+		dvb_ids = (-1, -1, -1) if (path and not is_relay) else (ref.getData(4), ref.getData(2), ref.getData(3))
 
-		self._collect_metadata(ref, service, s_info, pids, dvb_ids[0], "://" in path)
+		self._collect_metadata(ref, service, s_info, pids, dvb_ids[0], is_url and not is_relay)
 		new_key = (ref.toString(), pids, CFG.refresh_ms.value, CFG.calc_mode.value)
 		if not force_reset and new_key == self._state["stream_key"]:
 			self._apply_metadata_to_widgets()
@@ -747,7 +757,7 @@ class BitrateProScreen(Screen):
 		self._refresh_labels()
 
 	def _poll_network_bitrate(self):
-		rx_now, ts_now = read_net_rx_bytes(), monotonic()
+		rx_now, ts_now = read_net_rx_bytes(loopback_only=bool(self._state.get("is_relay"))), monotonic()
 		rx_prev, ts_prev = self._timers["rx"], self._timers["ts"]
 		self._timers["rx"], self._timers["ts"] = rx_now, ts_now
 		if rx_now is None or rx_prev is None or ts_prev is None:

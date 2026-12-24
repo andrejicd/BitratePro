@@ -254,7 +254,26 @@ def format_duration(seconds):
 	return f"{mins:02d}:{secs:02d}"
 
 
-def read_net_rx_bytes():
+def is_stream_relay_path(path):
+	if not path:
+		return False
+	low = path.lower()
+	return ("://127.0.0.1" in low) or ("://localhost" in low) or ("://[::1]" in low)
+
+
+def extract_relay_namespace(path):
+	if not path or "/" not in path:
+		return -1
+	tail = path.rsplit("/", 1)[-1].split(":")[0:7]
+	if len(tail) >= 7:
+		try:
+			return int(tail[6], 16)
+		except ValueError:
+			pass
+	return -1
+
+
+def read_net_rx_bytes(loopback_only=False):
 	total_rx = 0
 	try:
 		with open("/proc/net/dev", encoding="utf-8") as net_file:
@@ -262,7 +281,10 @@ def read_net_rx_bytes():
 				if ":" not in line:
 					continue
 				iface, data = line.split(":", 1)
-				if iface.strip() == "lo":
+				name = iface.strip()
+				if loopback_only and name != "lo":
+					continue
+				if not loopback_only and name == "lo":
 					continue
 				fields = data.split()
 				if fields:
