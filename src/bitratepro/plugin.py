@@ -36,7 +36,7 @@ from .updater import check_for_update
 
 MAX_VALID_PID = 0x1FFF
 VIDEO_BUFFER_SIZE = 1024 * 1024
-AUDIO_BUFFER_SIZE = 128 * 1024
+AUDIO_BUFFER_SIZE = 64 * 1024
 
 
 class _StreamStats:

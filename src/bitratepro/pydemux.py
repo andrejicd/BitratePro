@@ -1,3 +1,4 @@
+import glob
 from os import O_NONBLOCK, O_RDONLY, close as os_close, open as os_open, read as os_read
 from os.path import exists
 import select
@@ -21,7 +22,6 @@ DMX_OUT_TAP = 1
 DMX_OUT_TSDEMUX_TAP = 3
 DMX_PES_OTHER = 20
 DMX_IMMEDIATE_START = 4
-MAX_DEMUX_INDEX = 5
 
 
 def _get_dmx_ioctls():
@@ -37,18 +37,34 @@ def _get_dmx_ioctls():
 	return dmx_stop, dmx_set_pes, dmx_set_buf
 
 
+def _list_demux_devices():
+	devs = []
+	for path in glob.glob("/dev/dvb/adapter*/demux*"):
+		tail = path.rsplit("/", 1)[-1]
+		if not tail.startswith("demux") or not tail[5:].isdigit():
+			continue
+		devs.append(path)
+	devs.sort(key=lambda p: (p.split("/")[3], int(p.rsplit("demux", 1)[-1])))
+	return devs[:8]
+
+
 class PyBitrateCalculator:
 	def __init__(self, pid, dvbnamespace, tsid, onid, refreshinterval, buffer_size, payload_only=True):
 		self.callback = []
 		self.active = False
+		buf_sz = max(32768, int(buffer_size or 65536))
+		tap_buf = min(buf_sz, 65536) if buf_sz <= 262144 else min(buf_sz, 524288)
 		self._cfg = {
 			"pid": pid,
 			"interval": max(250, int(refreshinterval or 1000)),
-			"buf_size": max(65536, int(buffer_size or 65536)),
-			"demux_idx": 0,
+			"buf_size": buf_sz,
+			"tap_buf": tap_buf,
+			"cand_idx": 0,
+			"candidates": self._build_candidates(buf_sz, tap_buf),
 			"empty_ticks": 0,
 			"scale": 1.0,
 			"payload_only": bool(payload_only),
+			"got_data": False,
 		}
 		self._rt = {"fd": -1, "bytes": 0, "ts": monotonic(), "thread": None, "stop_ev": threading.Event()}
 		self._timer = {"obj": eTimer(), "conn": None}
@@ -56,47 +72,59 @@ class PyBitrateCalculator:
 		if fcntl is None or not (0 <= pid < 0x1FFF):
 			return
 
-		if self._open_demux(0):
+		if self._open_next_candidate(0):
 			self.active = True
 			self._bind_and_start_timer()
 
-	def _try_open_single_demux(self, dev_path, dmx_set_buf, dmx_set_pes):
-		for out_mode in (DMX_OUT_TSDEMUX_TAP, DMX_OUT_TAP):
-			fd = -1
-			try:
-				fd = os_open(dev_path, O_RDONLY | O_NONBLOCK)
-				fcntl.ioctl(fd, dmx_set_buf, self._cfg["buf_size"])
-				params = struct.pack(
-					"@HIIII",
-					self._cfg["pid"],
-					DMX_IN_FRONTEND,
-					out_mode,
-					DMX_PES_OTHER,
-					DMX_IMMEDIATE_START,
-				)
-				fcntl.ioctl(fd, dmx_set_pes, params)
-				if out_mode == DMX_OUT_TSDEMUX_TAP and self._cfg["payload_only"]:
-					self._cfg["scale"] = 184.0 / 188.0
-				else:
-					self._cfg["scale"] = 1.0
-				return fd
-			except OSError:
-				if fd >= 0:
-					try:
-						os_close(fd)
-					except OSError:
-						pass
-		return -1
-
-	def _open_demux(self, start_idx):
-		_, dmx_set_pes, dmx_set_buf = _get_dmx_ioctls()
-		for idx in range(start_idx, MAX_DEMUX_INDEX):
-			dev_path = f"/dev/dvb/adapter0/demux{idx}"
+	@staticmethod
+	def _build_candidates(buf_sz, tap_buf):
+		cands = []
+		for dev_path in _list_demux_devices():
 			if not exists(dev_path):
 				continue
-			fd = self._try_open_single_demux(dev_path, dmx_set_buf, dmx_set_pes)
+			cands.append((dev_path, DMX_OUT_TSDEMUX_TAP, buf_sz))
+			cands.append((dev_path, DMX_OUT_TAP, tap_buf))
+		return cands
+
+	def _try_open_candidate(self, dev_path, out_mode, buf_size, dmx_set_buf, dmx_set_pes):
+		fd = -1
+		try:
+			fd = os_open(dev_path, O_RDONLY | O_NONBLOCK)
+			try:
+				fcntl.ioctl(fd, dmx_set_buf, buf_size)
+			except OSError:
+				pass
+			params = struct.pack(
+				"@HIIII",
+				self._cfg["pid"],
+				DMX_IN_FRONTEND,
+				out_mode,
+				DMX_PES_OTHER,
+				DMX_IMMEDIATE_START,
+			)
+			fcntl.ioctl(fd, dmx_set_pes, params)
+			if out_mode == DMX_OUT_TSDEMUX_TAP and self._cfg["payload_only"]:
+				self._cfg["scale"] = 184.0 / 188.0
+			else:
+				self._cfg["scale"] = 1.0
+			return fd
+		except OSError:
 			if fd >= 0:
-				self._cfg["demux_idx"] = idx
+				try:
+					os_close(fd)
+				except OSError:
+					pass
+		return -1
+
+	def _open_next_candidate(self, start_idx):
+		_, dmx_set_pes, dmx_set_buf = _get_dmx_ioctls()
+		cands = self._cfg["candidates"]
+		for idx in range(start_idx, len(cands)):
+			dev_path, out_mode, buf_size = cands[idx]
+			fd = self._try_open_candidate(dev_path, out_mode, buf_size, dmx_set_buf, dmx_set_pes)
+			if fd >= 0:
+				self._cfg["cand_idx"] = idx
+				self._cfg["empty_ticks"] = 0
 				self._start_reader_thread(fd)
 				return True
 		return False
@@ -165,22 +193,23 @@ class PyBitrateCalculator:
 
 		if byte_count == 0:
 			self._cfg["empty_ticks"] += 1
-			next_idx = self._cfg["demux_idx"] + 1
-			if self._cfg["empty_ticks"] == 2 and next_idx < MAX_DEMUX_INDEX and exists(f"/dev/dvb/adapter0/demux{next_idx}"):
+			next_idx = self._cfg["cand_idx"] + 1
+			if not self._cfg["got_data"] and self._cfg["empty_ticks"] >= 2 and next_idx < len(self._cfg["candidates"]):
 				self._close_demux()
-				if not self._open_demux(next_idx):
-					for cb in list(self.callback):
-						cb(-1, 0)
-					self.stop()
-				return
+				if self._open_next_candidate(next_idx):
+					return
 		else:
 			self._cfg["empty_ticks"] = 0
+			self._cfg["got_data"] = True
 
-		if elapsed > 0:
+		if elapsed > 0 and (byte_count > 0 or self._cfg["got_data"]):
 			scaled_bytes = byte_count * self._cfg["scale"]
 			kbps = int(round((scaled_bytes * 8.0) / (elapsed * 1000.0)))
 			for cb in list(self.callback):
 				cb(kbps, 1)
+		elif not self._cfg["got_data"] and self._cfg["cand_idx"] + 1 >= len(self._cfg["candidates"]):
+			for cb in list(self.callback):
+				cb(0, 1)
 
 	def stop(self):
 		self.active = False

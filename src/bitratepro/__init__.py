@@ -1,7 +1,7 @@
 import gettext
 from os.path import join
 
-__version__ = "1.0.1"
+__version__ = "1.0.2"
 PLUGIN_LANGUAGE_DOMAIN = "BitratePro"
 
 try:
