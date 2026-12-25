@@ -140,6 +140,7 @@ static int run_single(int argc, char **argv) {
 					break;
 				}
 			}
+			usleep(50000);
 		}
 		uint64_t now = now_ns();
 		if (now - t_last >= interval_ns) {
@@ -289,6 +290,7 @@ static int run_multi(int argc, char **argv) {
 				if (carry > 0 && idx > 0)
 					memmove(buf, buf + idx, carry);
 			}
+			usleep(50000);
 		}
 		uint64_t now = now_ns();
 		if (now - t_last >= interval_ns) {
