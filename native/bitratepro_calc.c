@@ -124,6 +124,7 @@ static int run_single(int argc, char **argv) {
 	uint64_t t_last = now_ns();
 	uint64_t bytes = 0;
 	uint64_t interval_ns = (uint64_t)interval_ms * 1000000ULL;
+	uint64_t cur_wait_ns = 250000000ULL;
 
 	while (!g_stop) {
 		struct pollfd pfd;
@@ -143,7 +144,8 @@ static int run_single(int argc, char **argv) {
 			usleep(50000);
 		}
 		uint64_t now = now_ns();
-		if (now - t_last >= interval_ns) {
+		if (now - t_last >= cur_wait_ns) {
+			cur_wait_ns = interval_ns;
 			double elapsed = (double)(now - t_last) / 1e9;
 			uint64_t b = bytes;
 			bytes = 0;
@@ -257,6 +259,7 @@ static int run_multi(int argc, char **argv) {
 	size_t carry = 0;
 	uint64_t t_last = now_ns();
 	uint64_t interval_ns = (uint64_t)interval_ms * 1000000ULL;
+	uint64_t cur_wait_ns = 250000000ULL;
 	double scale = payload_only ? (184.0 / 188.0) : 1.0;
 
 	while (!g_stop) {
@@ -293,7 +296,8 @@ static int run_multi(int argc, char **argv) {
 			usleep(50000);
 		}
 		uint64_t now = now_ns();
-		if (now - t_last >= interval_ns) {
+		if (now - t_last >= cur_wait_ns) {
+			cur_wait_ns = interval_ns;
 			double elapsed = (double)(now - t_last) / 1e9;
 			t_last = now;
 			printf("MULTI");

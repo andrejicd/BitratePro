@@ -314,7 +314,8 @@ class PyBitrateCalculator:
 			timer.callback.append(self._on_timeout)
 		elif hasattr(timer, "timeout"):
 			self._timer["conn"] = timer.timeout.connect(self._on_timeout)
-		timer.start(self._cfg["interval"], False)
+		poll_ms = 150 if self._proc is not None else self._cfg["interval"]
+		timer.start(poll_ms, False)
 
 	def _on_timeout(self):
 		if not self.active:
@@ -405,7 +406,7 @@ class PyMultiPidCalculator:
 				timer.callback.append(self._on_timeout)
 			elif hasattr(timer, "timeout"):
 				self._timer["conn"] = timer.timeout.connect(self._on_timeout)
-			timer.start(self._interval, False)
+			timer.start(150 if self._proc is not None else self._interval, False)
 
 	def _try_start_native(self):
 		helper = _find_native_helper()
