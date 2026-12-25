@@ -66,10 +66,21 @@ class BitrateProPositioner(Screen):
 		else:
 			self["ch_name"] = Label("")
 			self["stream_info"] = Label("OK: sačuvaj")
-			self["mini_hdr"] = Label(tr("mini_hdr"))
-			self["mini_video"] = Label("Video   3214   2906   3650   3280")
-			self["mini_audio"] = Label("Audio    193    191    196    194")
+			is_sr = CFG.ui_lang.value == "sr"
+			self["mh_lbl"] = Label("Tok" if is_sr else "Stream")
+			self["mh_cur"] = Label("Tren" if is_sr else "Cur")
+			self["mh_min"] = Label("Min")
+			self["mh_max"] = Label("Maks" if is_sr else "Max")
+			self["mh_avg"] = Label("Pros" if is_sr else "Avg")
+			for pref, vals in (("mv", ("Video", "3214", "2906", "3650", "3280")), ("ma", ("Audio", "193", "191", "196", "194"))):
+				self[f"{pref}_lbl"] = Label(vals[0])
+				self[f"{pref}_cur"] = Label(vals[1])
+				self[f"{pref}_min"] = Label(vals[2])
+				self[f"{pref}_max"] = Label(vals[3])
+				self[f"{pref}_avg"] = Label(vals[4])
 			self["total_live"] = Label("[OK] Sačuvaj  •  [ŽUTO] Reset  •  [EXIT] Otkaži")
+			for i in range(16):
+				self[f"mbar_{i}"] = Label("")
 
 	def _update_coords_label(self):
 		txt = f"X:{self._bounds['x']}  Y:{self._bounds['y']}"

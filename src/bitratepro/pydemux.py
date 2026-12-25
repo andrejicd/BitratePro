@@ -34,7 +34,8 @@ def _get_dmx_ioctls():
 	dmx_stop = (ioc_none << dir_shift) | (ord("o") << 8) | 42
 	dmx_set_pes = (ioc_write << dir_shift) | (pkt_size << 16) | (ord("o") << 8) | 44
 	dmx_set_buf = (ioc_none << dir_shift) | (ord("o") << 8) | 45
-	return dmx_stop, dmx_set_pes, dmx_set_buf
+	dmx_add_pid = (ioc_write << dir_shift) | (2 << 16) | (ord("o") << 8) | 51
+	return dmx_stop, dmx_set_pes, dmx_set_buf, dmx_add_pid
 
 
 def _list_demux_devices():
@@ -46,6 +47,14 @@ def _list_demux_devices():
 		devs.append(path)
 	devs.sort(key=lambda p: (p.split("/")[3], int(p.rsplit("demux", 1)[-1])))
 	return devs[:8]
+
+
+def _mode_name(out_mode):
+	if out_mode == DMX_OUT_TSDEMUX_TAP:
+		return "TSDEMUX_TAP"
+	if out_mode == DMX_OUT_TAP:
+		return "TAP"
+	return f"MODE_{out_mode}"
 
 
 class PyBitrateCalculator:
@@ -65,16 +74,32 @@ class PyBitrateCalculator:
 			"scale": 1.0,
 			"payload_only": bool(payload_only),
 			"got_data": False,
+			"last_dev": "-",
+			"last_mode": "-",
+			"last_buf": 0,
+			"last_error": "",
 		}
 		self._rt = {"fd": -1, "bytes": 0, "ts": monotonic(), "thread": None, "stop_ev": threading.Event()}
 		self._timer = {"obj": eTimer(), "conn": None}
 
-		if fcntl is None or not (0 <= pid < 0x1FFF):
+		if fcntl is None or not (0 <= pid < 0x1FFF or pid == 0x2000):
+			self._cfg["last_error"] = "invalid pid or no fcntl"
 			return
 
 		if self._open_next_candidate(0):
 			self.active = True
 			self._bind_and_start_timer()
+
+	def get_diag(self):
+		return {
+			"pid": self._cfg["pid"],
+			"dev": self._cfg["last_dev"],
+			"mode": self._cfg["last_mode"],
+			"buf_size": self._cfg["last_buf"],
+			"got_data": self._cfg["got_data"],
+			"scale": round(self._cfg["scale"], 4),
+			"error": self._cfg["last_error"],
+		}
 
 	@staticmethod
 	def _build_candidates(buf_sz, tap_buf):
@@ -107,8 +132,13 @@ class PyBitrateCalculator:
 				self._cfg["scale"] = 184.0 / 188.0
 			else:
 				self._cfg["scale"] = 1.0
+			self._cfg["last_dev"] = dev_path
+			self._cfg["last_mode"] = _mode_name(out_mode)
+			self._cfg["last_buf"] = buf_size
+			self._cfg["last_error"] = ""
 			return fd
-		except OSError:
+		except OSError as exc:
+			self._cfg["last_error"] = str(exc)
 			if fd >= 0:
 				try:
 					os_close(fd)
@@ -117,7 +147,7 @@ class PyBitrateCalculator:
 		return -1
 
 	def _open_next_candidate(self, start_idx):
-		_, dmx_set_pes, dmx_set_buf = _get_dmx_ioctls()
+		_, dmx_set_pes, dmx_set_buf, _ = _get_dmx_ioctls()
 		cands = self._cfg["candidates"]
 		for idx in range(start_idx, len(cands)):
 			dev_path, out_mode, buf_size = cands[idx]
@@ -160,7 +190,7 @@ class PyBitrateCalculator:
 		self._rt["fd"] = -1
 		if fd >= 0:
 			if fcntl is not None:
-				dmx_stop, _, _ = _get_dmx_ioctls()
+				dmx_stop, _, _, _ = _get_dmx_ioctls()
 				try:
 					fcntl.ioctl(fd, dmx_stop, 0)
 				except OSError:
@@ -219,4 +249,176 @@ class PyBitrateCalculator:
 			timer.callback.remove(self._on_timeout)
 		self._timer["conn"] = None
 		self._close_demux()
+		del self.callback[:]
+
+
+class PyMultiPidCalculator:
+	"""Single-FD TS demux reader using DMX_ADD_PID for stubborn Broadcom drivers."""
+
+	def __init__(self, pids, refreshinterval=1000, buffer_size=524288, payload_only=True):
+		self.callback = []
+		self.active = False
+		clean_pids = []
+		for p in pids:
+			try:
+				ip = int(p)
+			except (TypeError, ValueError):
+				continue
+			if 0 <= ip < 0x1FFF and ip not in clean_pids:
+				clean_pids.append(ip)
+		self._pids = clean_pids
+		self._interval = max(250, int(refreshinterval or 1000))
+		self._buf_size = max(65536, int(buffer_size or 524288))
+		self._scale = (184.0 / 188.0) if payload_only else 1.0
+		self._lock = threading.Lock()
+		self._counts = {p: 0 for p in clean_pids}
+		self._ts = monotonic()
+		self._fd = -1
+		self._stop_ev = threading.Event()
+		self._thread = None
+		self._timer = {"obj": eTimer(), "conn": None}
+		self._diag = {"dev": "-", "mode": "MULTI_TS", "buf_size": self._buf_size, "error": "", "got_data": False}
+
+		if fcntl is None or not clean_pids:
+			self._diag["error"] = "no pids or fcntl"
+			return
+
+		if self._open_multi():
+			self.active = True
+			timer = self._timer["obj"]
+			if hasattr(timer, "callback"):
+				timer.callback.append(self._on_timeout)
+			elif hasattr(timer, "timeout"):
+				self._timer["conn"] = timer.timeout.connect(self._on_timeout)
+			timer.start(self._interval, False)
+
+	def get_diag(self):
+		return dict(self._diag, pids=list(self._pids), scale=round(self._scale, 4))
+
+	def _open_multi(self):
+		_, dmx_set_pes, dmx_set_buf, dmx_add_pid = _get_dmx_ioctls()
+		for dev_path in _list_demux_devices():
+			if not exists(dev_path):
+				continue
+			fd = -1
+			try:
+				fd = os_open(dev_path, O_RDONLY | O_NONBLOCK)
+				try:
+					fcntl.ioctl(fd, dmx_set_buf, self._buf_size)
+				except OSError:
+					pass
+				params = struct.pack(
+					"@HIIII",
+					self._pids[0],
+					DMX_IN_FRONTEND,
+					DMX_OUT_TSDEMUX_TAP,
+					DMX_PES_OTHER,
+					DMX_IMMEDIATE_START,
+				)
+				fcntl.ioctl(fd, dmx_set_pes, params)
+				for extra_pid in self._pids[1:]:
+					fcntl.ioctl(fd, dmx_add_pid, struct.pack("@H", extra_pid))
+				self._diag["dev"] = dev_path
+				self._diag["error"] = ""
+				self._fd = fd
+				self._ts = monotonic()
+				self._stop_ev.clear()
+				self._thread = threading.Thread(target=self._reader_loop, args=(fd, self._stop_ev), daemon=True)
+				self._thread.start()
+				return True
+			except OSError as exc:
+				self._diag["error"] = str(exc)
+				if fd >= 0:
+					try:
+						os_close(fd)
+					except OSError:
+						pass
+		return False
+
+	def _reader_loop(self, fd, stop_ev):
+		buf = bytearray()
+		pid_set = set(self._pids)
+		while not stop_ev.is_set():
+			try:
+				ready, _, _ = select.select([fd], [], [], 0.2)
+				if not ready:
+					continue
+				while not stop_ev.is_set():
+					chunk = os_read(fd, 65536)
+					if not chunk:
+						break
+					buf.extend(chunk)
+					local = {}
+					idx = 0
+					n = len(buf)
+					while idx + 188 <= n:
+						if buf[idx] != 0x47:
+							nxt = buf.find(0x47, idx + 1)
+							if nxt < 0:
+								idx = n
+								break
+							idx = nxt
+							continue
+						pid = ((buf[idx + 1] & 0x1F) << 8) | buf[idx + 2]
+						if pid in pid_set:
+							local[pid] = local.get(pid, 0) + 188
+						idx += 188
+					if idx > 0:
+						del buf[:idx]
+					if local:
+						with self._lock:
+							for pid, cnt in local.items():
+								self._counts[pid] = self._counts.get(pid, 0) + cnt
+			except BlockingIOError:
+				continue
+			except (OSError, ValueError):
+				break
+
+	def _on_timeout(self):
+		if not self.active:
+			return
+		now = monotonic()
+		elapsed = now - self._ts
+		self._ts = now
+		with self._lock:
+			snap = dict(self._counts)
+			for p in self._counts:
+				self._counts[p] = 0
+		if elapsed <= 0:
+			return
+		rates = {}
+		got_any = False
+		for pid, byte_cnt in snap.items():
+			if byte_cnt > 0:
+				got_any = True
+			rates[pid] = int(round((byte_cnt * self._scale * 8.0) / (elapsed * 1000.0)))
+		if got_any:
+			self._diag["got_data"] = True
+		for cb in list(self.callback):
+			cb(rates, 1)
+
+	def stop(self):
+		self.active = False
+		timer = self._timer["obj"]
+		timer.stop()
+		if hasattr(timer, "callback") and self._on_timeout in timer.callback:
+			timer.callback.remove(self._on_timeout)
+		self._timer["conn"] = None
+		self._stop_ev.set()
+		fd = self._fd
+		self._fd = -1
+		if fd >= 0:
+			if fcntl is not None:
+				dmx_stop, _, _, _ = _get_dmx_ioctls()
+				try:
+					fcntl.ioctl(fd, dmx_stop, 0)
+				except OSError:
+					pass
+			try:
+				os_close(fd)
+			except OSError:
+				pass
+		if self._thread is not None and self._thread.is_alive():
+			self._thread.join(timeout=0.3)
+		self._thread = None
 		del self.callback[:]

@@ -14,7 +14,7 @@ from Screens.Screen import Screen
 from Tools.LoadPixmap import LoadPixmap
 from Plugins.Plugin import PluginDescriptor
 
-from . import __version__
+from . import __author__, __version__
 from .i18n import (
 	CFG,
 	VIDEO_CODECS,
@@ -30,8 +30,17 @@ from .i18n import (
 )
 from .autoshow import AutoShowManager
 from .positioner import BitrateProPositioner
-from .pydemux import PyBitrateCalculator
-from .skins import build_dashboard_skin, build_medium_skin, build_mini_skin, build_setup_skin
+from .diag import (
+	CSV_LOG_PATH,
+	DEBUG_LOG_PATH,
+	append_csv_row,
+	format_diagnostics,
+	list_audio_tracks,
+	write_debug_log,
+)
+from .pydemux import PyBitrateCalculator, PyMultiPidCalculator
+from .skins import build_dashboard_skin, build_medium_skin, build_mini_skin, build_setup_skin, get_theme_colors
+from .ts_inspector import BitrateProTsInspector
 from .updater import check_for_update
 
 MAX_VALID_PID = 0x1FFF
@@ -46,6 +55,7 @@ class _StreamStats:
 		self.max_val = None
 		self.total = 0
 		self.count = 0
+		self._win = []
 
 	def reset(self):
 		self.cur = None
@@ -53,10 +63,16 @@ class _StreamStats:
 		self.max_val = None
 		self.total = 0
 		self.count = 0
+		self._win = []
 
-	def update(self, value):
+	def update(self, value, smooth=False):
 		if value < 0:
 			return
+		if smooth and value > 0:
+			self._win.append(value)
+			if len(self._win) > 3:
+				del self._win[:-3]
+			value = int(round(sum(self._win) / len(self._win)))
 		self.cur = value
 		if value > 0:
 			self.min_val = value if self.min_val is None else min(self.min_val, value)
@@ -124,7 +140,13 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("Prikaži na Plavom dugmetu (Extensions)", CFG.show_in_extensions, "Omogućava brz poziv aplikacije iz Extensions menija."),
 				("Prikaz protoka pri promeni kanala", CFG.auto_show, "Automatski prikaz: Kompaktni, Srednji (tabela) ili Puni prikaz."),
 				("Trajanje automatskog prikaza", CFG.auto_duration, "Koliko dugo ostaje automatski prikaz nakon promene kanala."),
-				("Automatska provera ažuriranja", CFG.auto_update_check, "Pri otvaranju aplikacije tiho proverava nove verzije na GitHub-u."),
+				("Tema boja", CFG.theme, "Izaberite temu boja interfejsa (Cyan, Green, Amber, White)."),
+				("Veličina fonta (Srednji / Kompaktni)", CFG.font_scale, "Skaliranje fontova u kompaktnom i srednjem prikazu."),
+				("Ublažavanje skokova (Smoothing)", CFG.smoothing, "Pokretni prosek poslednja 3 uzorka za mirniji prikaz."),
+				("Upozorenje za nizak video protok", CFG.low_video_warn, "Oboji video protok crveno kad padne ispod praga."),
+				("Upozorenje za slab signal (SNR)", CFG.low_snr_warn, "Oboji SNR crveno kad padne ispod zadatog procenta."),
+				("CSV logovanje merenja", CFG.csv_logging, "Upisuje uzorke u /tmp/bitratepro_log.csv."),
+				("Automatska provera ažuriranja", CFG.auto_update_check, "Jednom dnevno tiho proverava nove verzije na GitHub-u."),
 			]
 		else:
 			specs = [
@@ -139,7 +161,13 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("Show in Extensions Menu", CFG.show_in_extensions, "Show BitratePro in quick Extensions menu (Blue button)."),
 				("Show bitrate on channel change", CFG.auto_show, "Automatically show bitrate on every zap: Compact, Medium, or Full view."),
 				("Auto-show duration", CFG.auto_duration, "How long the automatic overlay stays visible after zapping."),
-				("Auto-check for updates", CFG.auto_update_check, "Silently check GitHub for newer BitratePro releases on startup."),
+				("Color theme", CFG.theme, "Select interface color palette (Cyan, Green, Amber, White)."),
+				("Font scale (Medium / Compact)", CFG.font_scale, "Adjust text size in Medium and Compact views."),
+				("Sample smoothing (3-sample avg)", CFG.smoothing, "Smooth brief VBR/buffer drops using a 3-sample moving average."),
+				("Low video bitrate alert", CFG.low_video_warn, "Highlight video bitrate in red when below threshold."),
+				("Low signal (SNR) alert", CFG.low_snr_warn, "Highlight SNR in red when below threshold."),
+				("CSV measurement logging", CFG.csv_logging, "Append samples to /tmp/bitratepro_log.csv."),
+				("Auto-check for updates", CFG.auto_update_check, "Silently check GitHub once per day for new releases."),
 			]
 		self._entries = [getConfigListEntry(lbl, item, desc) for lbl, item, desc in specs]
 		self["config"].list = self._entries
@@ -187,6 +215,12 @@ class BitrateProSetup(ConfigListScreen, Screen):
 			CFG.show_in_extensions,
 			CFG.auto_show,
 			CFG.auto_duration,
+			CFG.theme,
+			CFG.font_scale,
+			CFG.smoothing,
+			CFG.low_video_warn,
+			CFG.low_snr_warn,
+			CFG.csv_logging,
 			CFG.auto_update_check,
 		):
 			item.value = item.default
@@ -301,9 +335,19 @@ class BitrateProScreen(Screen):
 			self["ch_name"] = Label(tr("waiting"))
 			self["stream_info"] = Label("---")
 			self["total_live"] = Label("---")
-			self["mini_hdr"] = Label(tr("mini_hdr"))
-			self["mini_video"] = Label("Video: ---")
-			self["mini_audio"] = Label("Audio: ---")
+			self["mh_lbl"] = Label(tr("col_stream"))
+			self["mh_cur"] = Label(tr("col_cur"))
+			self["mh_min"] = Label(tr("col_min"))
+			self["mh_max"] = Label(tr("col_max"))
+			self["mh_avg"] = Label(tr("col_avg"))
+			for pref, lbl in (("mv", "Video"), ("ma", "Audio")):
+				self[f"{pref}_lbl"] = Label(lbl)
+				self[f"{pref}_cur"] = Label("---")
+				self[f"{pref}_min"] = Label("-")
+				self[f"{pref}_max"] = Label("-")
+				self[f"{pref}_avg"] = Label("-")
+			for i in range(16):
+				self[f"mbar_{i}"] = Label("")
 			return
 		self["ch_name"] = Label(tr("waiting"))
 		self["stream_info"] = Label("---")
@@ -384,7 +428,7 @@ class BitrateProScreen(Screen):
 			self.openMainMenu()
 
 	def _stop_calculators(self):
-		for key in ("video_calc", "audio_calc"):
+		for key in ("video_calc", "audio_calc", "multi_calc"):
 			calc = self._state.get(key)
 			if calc is not None:
 				if hasattr(calc, "stop"):
@@ -444,17 +488,20 @@ class BitrateProScreen(Screen):
 			CFG.refresh_ms.value,
 			CFG.calc_mode.value,
 			CFG.transparency.value,
+			CFG.theme.value,
+			CFG.font_scale.value,
 		)
 		self.session.openWithCallback(self._on_settings_closed, BitrateProSetup)
 
 	def _on_settings_closed(self, saved=False):
 		if not saved:
 			return
-		snap = self._state.get("snapshot") or (None,) * 5
+		snap = self._state.get("snapshot") or (None,) * 7
 		need_reopen = (
 			snap[4] != CFG.transparency.value
 			or snap[0] != CFG.ui_lang.value
-			or (self._state["view_mode"] in ("compact", "medium") and snap[1] != CFG.osd_position.value)
+			or snap[5] != CFG.theme.value
+			or (self._state["view_mode"] in ("compact", "medium") and (snap[1] != CFG.osd_position.value or snap[6] != CFG.font_scale.value))
 		)
 		if need_reopen:
 			mode = self._state["view_mode"]
@@ -473,6 +520,10 @@ class BitrateProScreen(Screen):
 			(tr("m_pos_mini"), "pos_mini"),
 			(tr("m_pos_med"), "pos_med"),
 			(tr("m_toggle"), "toggle"),
+			(tr("m_audio"), "audio_tracks"),
+			(tr("m_ts_info"), "ts_info"),
+			(tr("m_diag"), "diag"),
+			(tr("m_csv"), "csv_toggle"),
 			(tr("m_reset"), "reset"),
 			(tr("m_export"), "export"),
 			(tr("m_details"), "details"),
@@ -490,6 +541,10 @@ class BitrateProScreen(Screen):
 			"pos_mini": lambda: self._open_positioner("compact"),
 			"pos_med": lambda: self._open_positioner("medium"),
 			"toggle": self.toggleViewMode,
+			"audio_tracks": self.openAudioTracks,
+			"ts_info": self.openTsInspector,
+			"diag": self.showDiagnostics,
+			"csv_toggle": self.toggleCsvLog,
 			"reset": self.resetStats,
 			"export": self.exportReport,
 			"details": self.showTechDetails,
@@ -515,15 +570,74 @@ class BitrateProScreen(Screen):
 				continue
 		self.session.open(MessageBox, tr("no_satfinder"), MessageBox.TYPE_INFO, timeout=4)
 
+	def openAudioTracks(self):
+		service = self.session.nav.getCurrentService()
+		tracks = list_audio_tracks(service)
+		if not tracks:
+			self.session.open(MessageBox, tr("audio_none"), MessageBox.TYPE_INFO, timeout=4)
+			return
+		items = []
+		for t in tracks:
+			mark = "✓ " if t["active"] else "   "
+			lang = f" [{t['lang']}]" if t["lang"] else ""
+			items.append((f"{mark}{t['desc']}{lang}  (PID {t['pid']})", t))
+		self.session.openWithCallback(self._on_audio_track_selected, ChoiceBox, title=tr("audio_title"), list=items)
+
+	def _on_audio_track_selected(self, choice):
+		if not choice:
+			return
+		trk = choice[1]
+		service = self.session.nav.getCurrentService()
+		if service and hasattr(service, "audioTracks"):
+			audio = service.audioTracks()
+			if audio:
+				audio.selectTrack(trk["index"])
+				self.session.open(MessageBox, tr("audio_switched") % trk["pid"], MessageBox.TYPE_INFO, timeout=3)
+				self._start_monitoring(force_reset=False)
+
+	def openTsInspector(self):
+		self.session.open(BitrateProTsInspector)
+
+	def showDiagnostics(self):
+		v_calc = self._state.get("video_calc")
+		a_calc = self._state.get("audio_calc")
+		m_calc = self._state.get("multi_calc")
+		v_d = v_calc.get_diag() if v_calc and hasattr(v_calc, "get_diag") else None
+		a_d = a_calc.get_diag() if a_calc and hasattr(a_calc, "get_diag") else None
+		m_d = m_calc.get_diag() if m_calc and hasattr(m_calc, "get_diag") else None
+		snr_pct = self._state.get("last_snr", 0)
+		agc_pct = self._state.get("last_agc", 0)
+		txt = format_diagnostics(
+			self._meta["name"],
+			self._meta["ref"],
+			v_d,
+			a_d,
+			m_d,
+			snr_pct,
+			agc_pct,
+			CFG.calc_mode.value,
+		)
+		ok, _ = write_debug_log(txt)
+		suffix = f"\n\n{tr('diag_saved')}" if ok else ""
+		self.session.open(MessageBox, txt + suffix, MessageBox.TYPE_INFO)
+
+	def toggleCsvLog(self):
+		CFG.csv_logging.value = not CFG.csv_logging.value
+		CFG.csv_logging.save()
+		configfile.save()
+		msg = tr("csv_on") if CFG.csv_logging.value else tr("csv_off")
+		self.session.open(MessageBox, msg, MessageBox.TYPE_INFO, timeout=4)
+
 	def _show_about(self):
 		msg = (
-			f"BitratePro v{__version__}\n"
+			f"BitratePro v{__version__} by {__author__}\n"
 			"----------------------------------------\n"
 			"Real-time DVB TS-Demux & IPTV Stream Analyzer\n"
 			"• Video / Audio / Total Cur, Min, Max & Avg\n"
-			"• Live Signal SNR / AGC & Codec Inspector\n"
-			"• Full Dashboard & Compact Floating Mini OSD\n"
-			"• Compatible with ARM, AArch64 & MIPS Enigma2"
+			"• Single-FD Multi-PID (DMX_ADD_PID) fallback\n"
+			"• Audio tracks, Diagnostics, CSV log & Themes\n"
+			"• Full Dashboard, Medium Table & Mini OSD\n"
+			"• GitHub: github.com/andrejicd/BitratePro"
 		)
 		self.session.open(MessageBox, msg, MessageBox.TYPE_INFO)
 
@@ -548,7 +662,7 @@ class BitrateProScreen(Screen):
 		dur = format_duration(monotonic() - self._stats["start_ts"])
 		mb = self._stats["bytes_accum"] / (1024.0 * 1024.0)
 		report = (
-			f"=== BitratePro v{__version__} Report ===\n"
+			f"=== BitratePro v{__version__} by {__author__} Report ===\n"
 			f"Timestamp : {strftime('%Y-%m-%d %H:%M:%S')}\n"
 			f"Channel   : {self._meta['name']} ({self._meta['provider']})\n"
 			f"Reference : {self._meta['ref']}\n"
@@ -688,7 +802,11 @@ class BitrateProScreen(Screen):
 				snr_pct = min(100, max(0, (snr_raw * 100) // 65536))
 			if agc_raw and agc_raw > 0:
 				agc_pct = min(100, max(0, (agc_raw * 100) // 65536))
+		self._state["last_snr"] = snr_pct
+		self._state["last_agc"] = agc_pct
 		self["snr_label"].setText(f"SNR: {snr_pct}%")
+		snr_warn = int(CFG.low_snr_warn.value or 0)
+		self._set_widget_color("snr_label", "#00ff5f56" if (snr_warn > 0 and 0 < snr_pct < snr_warn) else "#00e0e8f0")
 		self["snr_bar"].setValue(snr_pct)
 		self["agc_label"].setText(f"AGC: {agc_pct}%")
 		self["agc_bar"].setValue(agc_pct)
@@ -773,9 +891,46 @@ class BitrateProScreen(Screen):
 		dt = ts_now - ts_prev
 		if dt > 0 and rx_now >= rx_prev:
 			kbps = int(round(((rx_now - rx_prev) * 8.0) / (dt * 1000.0)))
-			self._stats["net"].update(kbps)
+			self._stats["net"].update(kbps, smooth=CFG.smoothing.value)
 			self._record_total_sample(kbps)
 			self._refresh_labels()
+
+	def _set_widget_color(self, name, hex_color):
+		try:
+			from skin import parseColor
+			w = self[name]
+			if w and w.instance:
+				w.instance.setForegroundColor(parseColor(hex_color))
+		except Exception:
+			pass
+
+	def _update_medium_sparkline(self):
+		from .skins import _medium_metrics
+		desktop = getDesktop(0)
+		dw = desktop.size().width() if desktop else 1920
+		dh = desktop.size().height() if desktop else 1080
+		m = _medium_metrics(
+			dw, dh, CFG.osd_position.value,
+			overlay=self._state["overlay"],
+			custom_pos=(CFG.med_x.value, CFG.med_y.value),
+		)
+		hist = self._stats["history"][-16:]
+		hi = max(hist) if hist else 1
+		padded = ([0] * max(0, 16 - len(hist)) + hist)[-16:]
+		spk_gap = max(2, int(round(m["in_w"] / 16.0)))
+		spk_w = max(4, spk_gap - 3)
+		base_y = m["y_spk"] + m["spk_h"]
+		for idx, val in enumerate(padded):
+			w = self[f"mbar_{idx}"]
+			if not w or not w.instance:
+				continue
+			if val <= 0 or hi <= 0:
+				w.hide()
+			else:
+				bh = max(3, int(round((val / hi) * m["spk_h"])))
+				w.instance.move(ePoint(m["pad"] + idx * spk_gap, base_y - bh))
+				w.instance.resize(eSize(spk_w, bh))
+				w.show()
 
 	def _record_total_sample(self, total_kbps):
 		now = monotonic()
@@ -788,6 +943,18 @@ class BitrateProScreen(Screen):
 			hist.append(total_kbps)
 			if len(hist) > 20:
 				del hist[:-20]
+			if CFG.csv_logging.value:
+				key_pids = self._state["stream_key"][1] if self._state.get("stream_key") else (-1, -1)
+				append_csv_row(
+					self._meta.get("name", ""),
+					key_pids[0],
+					key_pids[1],
+					self._stats["video"].cur,
+					self._stats["audio"].cur,
+					total_kbps,
+					self._state.get("last_snr"),
+					self._state.get("last_agc"),
+				)
 
 	def _update_histogram_bars(self):
 		hist = self._stats["history"]
@@ -809,22 +976,25 @@ class BitrateProScreen(Screen):
 		self["history_label"].setText(tr("history"))
 		self["history_text"].setText(f"{tr('recent')}:  {recent}")
 
-	@staticmethod
-	def _fmt_mini_row(label, stat, empty_txt):
-		cur_s = f"{stat.cur:>5}" if stat.cur is not None else f"{empty_txt:>5}"
-		min_s = f"{stat.min_val:>5}" if stat.min_val is not None else "    -"
-		max_s = f"{stat.max_val:>5}" if stat.max_val is not None else "    -"
-		avg_s = f"{stat.avg:>5}" if stat.avg is not None else "    -"
-		return f"{label:<6} {cur_s}  {min_s}  {max_s}  {avg_s}"
+	def _set_medium_row(self, pref, label, stat, empty_txt):
+		self[f"{pref}_lbl"].setText(label)
+		self[f"{pref}_cur"].setText(str(stat.cur) if stat.cur is not None else empty_txt)
+		self[f"{pref}_min"].setText(str(stat.min_val) if stat.min_val is not None else "-")
+		self[f"{pref}_max"].setText(str(stat.max_val) if stat.max_val is not None else "-")
+		self[f"{pref}_avg"].setText(str(stat.avg) if stat.avg is not None else "-")
 
 	def _refresh_medium_labels(self, pstat, astat, total_kbps, is_net):
-		self["mini_video"].setText(self._fmt_mini_row("Strim" if is_net else "Video", pstat, "---"))
-		self["mini_audio"].setText(self._fmt_mini_row("Audio", astat, "N/A"))
+		self._set_medium_row("mv", "Strim" if is_net else "Video", pstat, "---")
+		self._set_medium_row("ma", "Audio", astat, "N/A")
 		dur = format_duration(monotonic() - self._stats["start_ts"])
 		tot_txt = format_rate(total_kbps) if total_kbps is not None else "---"
 		lbl = "Ukupno" if CFG.ui_lang.value == "sr" else "Total"
 		tot_short = f"{total_kbps} kbit/s ({total_kbps / 1000.0:.2f} M)" if total_kbps is not None else "---"
 		self["total_live"].setText(f"{lbl}: {tot_short}  •  {dur}")
+		v_warn = int(CFG.low_video_warn.value or 0)
+		accent = get_theme_colors()[0]
+		self._set_widget_color("mv_cur", "#00ff5f56" if (v_warn > 0 and pstat.cur is not None and 0 < pstat.cur < v_warn) else accent)
+		self._update_medium_sparkline()
 
 	def _refresh_mini_labels(self, pstat, astat, total_kbps, is_net):
 		self["mini_v_lbl"].setText("Strim" if is_net else "Video")
@@ -832,6 +1002,8 @@ class BitrateProScreen(Screen):
 		self["mini_a_val"].setText(format_rate(astat.cur, short=True) if astat.cur is not None else "N/A")
 		tot_txt = f"{total_kbps / 1000.0:.2f} Mbit/s" if total_kbps is not None else "---"
 		self["mini_t_val"].setText(tot_txt)
+		v_warn = int(CFG.low_video_warn.value or 0)
+		self._set_widget_color("mini_v_val", "#00ff5f56" if (v_warn > 0 and pstat.cur is not None and 0 < pstat.cur < v_warn) else "#00ffffff")
 
 	def _refresh_labels(self):
 		vstat, astat, nstat = self._stats["video"], self._stats["audio"], self._stats["net"]
@@ -856,6 +1028,8 @@ class BitrateProScreen(Screen):
 
 		self["video_caption"].setText(tr("stream_cap") if is_net else tr("video_cap"))
 		self["video_live"].setText(format_rate(pstat.cur) if pstat.cur is not None else tr("waiting"))
+		v_warn = int(CFG.low_video_warn.value or 0)
+		self._set_widget_color("video_live", "#00ff5f56" if (v_warn > 0 and pstat.cur is not None and 0 < pstat.cur < v_warn) else "#00ffffff")
 		self["video_stats"].setText(
 			f"{tr('min')}: {format_rate(pstat.min_val, True)}    |    "
 			f"{tr('max')}: {format_rate(pstat.max_val, True)}    |    "
@@ -880,9 +1054,40 @@ class BitrateProScreen(Screen):
 		)
 		self._update_histogram_bars()
 
+	def _try_start_multi_pid(self):
+		if self._state.get("multi_calc") is not None:
+			return
+		key = self._state.get("stream_key")
+		if not key:
+			return
+		vpid, apid = key[1]
+		if not (0 < vpid < MAX_VALID_PID and 0 < apid < MAX_VALID_PID):
+			return
+		payload_only = CFG.calc_mode.value == "ts_payload"
+		mcalc = PyMultiPidCalculator([vpid, apid], int(CFG.refresh_ms.value), 524288, payload_only=payload_only)
+		if mcalc.active:
+			mcalc.callback.append(self._on_multi_pid_data)
+			self._state["multi_calc"] = mcalc
+			self._state["engine"] = "DVB MULTI-TS"
+			if self._state["view_mode"] == "dashboard":
+				self["engine_badge"].setText("[DVB MULTI-TS]")
+		else:
+			mcalc.stop()
+
+	def _on_multi_pid_data(self, rates, status):
+		if not status or not isinstance(rates, dict):
+			return
+		key = self._state.get("stream_key")
+		if not key:
+			return
+		_, apid = key[1]
+		if apid in rates and rates[apid] > 0:
+			self._stats["audio"].update(rates[apid], smooth=CFG.smoothing.value)
+			self._refresh_labels()
+
 	def getVideoBitrateData(self, value, status):
 		if status:
-			self._stats["video"].update(value)
+			self._stats["video"].update(value, smooth=CFG.smoothing.value)
 			self._record_total_sample((self._stats["video"].cur or 0) + (self._stats["audio"].cur or 0))
 		else:
 			calc = self._state.get("video_calc")
@@ -893,7 +1098,9 @@ class BitrateProScreen(Screen):
 
 	def getAudioBitrateData(self, value, status):
 		if status:
-			self._stats["audio"].update(value)
+			if value == 0 and (self._stats["audio"].cur or 0) == 0 and (self._stats["video"].cur or 0) > 0:
+				self._try_start_multi_pid()
+			self._stats["audio"].update(value, smooth=CFG.smoothing.value)
 			if self._state.get("video_calc") is None:
 				self._record_total_sample(self._stats["audio"].cur or 0)
 		else:

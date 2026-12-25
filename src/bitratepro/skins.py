@@ -4,15 +4,62 @@ BG_COLORS = {
 	"glass": ("#4811161f", "#48192230", "#380d131b"),
 }
 
+THEMES = {
+	"cyan": ("#0000d4ff", "#00ffd166", "#002ecc71", "#0080ed99"),
+	"green": ("#002ecc71", "#00a3f7b5", "#0000d4ff", "#0080ed99"),
+	"amber": ("#00ffaa00", "#00ffd166", "#00ff7f50", "#00ffe082"),
+	"white": ("#00e0e6ed", "#00b0bec5", "#00cfd8dc", "#00ffffff"),
+}
+
+FONT_SCALES = {
+	"normal": 1.0,
+	"large": 1.12,
+	"xlarge": 1.24,
+}
+
 
 def _resolve_palette(transparency):
 	return BG_COLORS.get(transparency, BG_COLORS["semi"])
 
 
+def _active_theme_name():
+	try:
+		from .i18n import CFG
+		return CFG.theme.value
+	except Exception:
+		return "cyan"
+
+
+def _active_font_scale():
+	try:
+		from .i18n import CFG
+		return FONT_SCALES.get(CFG.font_scale.value, 1.0)
+	except Exception:
+		return 1.0
+
+
+def get_theme_colors(theme_name=None):
+	name = theme_name or _active_theme_name()
+	return THEMES.get(name, THEMES["cyan"])
+
+
+def _apply_theme(xml, theme_name=None):
+	name = theme_name or _active_theme_name()
+	if name == "cyan" or name not in THEMES:
+		return xml
+	accent, audio, total, total_txt = THEMES[name]
+	return (
+		xml.replace("#0000d4ff", accent)
+		.replace("#00ffd166", audio)
+		.replace("#002ecc71", total)
+		.replace("#0080ed99", total_txt)
+	)
+
+
 def build_dashboard_skin(desktop_w, transparency="semi"):
 	bg_main, bg_card, bg_hdr = _resolve_palette(transparency)
 	if desktop_w >= 1920:
-		return f"""
+		return _apply_theme(f"""
 		<screen name="BitrateProDashboard" position="center,center" size="1480,840" title="BitratePro" zPosition="100" flags="wfNoBorder" backgroundColor="{bg_main}">
 			<eLabel position="0,0" size="1480,74" backgroundColor="{bg_hdr}" zPosition="-1" />
 			<eLabel position="0,72" size="1480,3" backgroundColor="#0000d4ff" zPosition="1" />
@@ -88,8 +135,8 @@ def build_dashboard_skin(desktop_w, transparency="semi"):
 			<widget name="key_yellow" position="754,774" size="334,50" font="Regular;24" foregroundColor="#000000" backgroundColor="#00f39c12" transparent="1" halign="center" valign="center" zPosition="2" />
 			<eLabel position="1116,774" size="334,50" backgroundColor="#002980b9" zPosition="0" />
 			<widget name="key_blue" position="1116,774" size="334,50" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#002980b9" transparent="1" halign="center" valign="center" zPosition="2" />
-		</screen>"""
-	return f"""
+		</screen>""")
+	return _apply_theme(f"""
 		<screen name="BitrateProDashboard" position="center,center" size="1060,620" title="BitratePro" zPosition="100" flags="wfNoBorder" backgroundColor="{bg_main}">
 			<eLabel position="0,0" size="1060,54" backgroundColor="{bg_hdr}" zPosition="-1" />
 			<eLabel position="0,52" size="1060,2" backgroundColor="#0000d4ff" zPosition="1" />
@@ -157,7 +204,7 @@ def build_dashboard_skin(desktop_w, transparency="semi"):
 			<widget name="key_yellow" position="540,566" size="240,38" font="Regular;18" foregroundColor="#000000" backgroundColor="#00f39c12" transparent="1" halign="center" valign="center" zPosition="2" />
 			<eLabel position="800,566" size="240,38" backgroundColor="#002980b9" zPosition="0" />
 			<widget name="key_blue" position="800,566" size="240,38" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#002980b9" transparent="1" halign="center" valign="center" zPosition="2" />
-		</screen>"""
+		</screen>""")
 
 
 def _resolve_xy(custom_pos, default_x, default_y, desktop_w, desktop_h, win_w, win_h):
@@ -169,6 +216,7 @@ def _resolve_xy(custom_pos, default_x, default_y, desktop_w, desktop_h, win_w, w
 
 
 def _mini_metrics(desktop_w, desktop_h, position, overlay=False, custom_pos=None):
+	fs = _active_font_scale()
 	sx = max(0.65, desktop_w / 1920.0)
 	sy = max(0.65, desktop_h / 1080.0)
 
@@ -200,11 +248,11 @@ def _mini_metrics(desktop_w, desktop_h, position, overlay=False, custom_pos=None
 		"lbl_w": px(120),
 		"val_x": pad + px(120),
 		"val_w": in_w - px(120),
-		"f_v_lbl": max(16, py(26)),
-		"f_v_val": max(22, py(38)),
-		"f_a_lbl": max(15, py(24)),
-		"f_a_val": max(20, py(34)),
-		"f_tot": max(14, py(22)),
+		"f_v_lbl": max(16, py(26 * fs)),
+		"f_v_val": max(22, py(38 * fs)),
+		"f_a_lbl": max(15, py(24 * fs)),
+		"f_a_val": max(20, py(34 * fs)),
+		"f_tot": max(14, py(22 * fs)),
 		"f_btn": max(12, py(16)),
 		"y_v": py(14),
 		"h_v": py(46),
@@ -244,7 +292,7 @@ def build_mini_skin(desktop_w, desktop_h, position="top_right", transparency="se
 			'<eLabel position="{b4},{y_btn_line}" size="{btn_w},3" backgroundColor="#002980b9" zPosition="2" />'
 			'<widget name="key_blue" position="{b4},{y_btn}" size="{btn_w},{h_btn}" font="Regular;{f_btn}" foregroundColor="#00dce6f2" transparent="1" halign="center" zPosition="2" />'
 		)
-	return (
+	return _apply_theme((
 		'<screen name="BitrateProMini" position="{x},{y}" size="{win_w},{win_h}" '
 		'title="BitratePro Mini" zPosition="100" flags="wfNoBorder" backgroundColor="{bg_main}">'
 		'<eLabel position="0,0" size="{win_w},3" backgroundColor="#0000d4ff" zPosition="2" />'
@@ -257,17 +305,18 @@ def build_mini_skin(desktop_w, desktop_h, position="top_right", transparency="se
 		'<widget name="mini_t_val" position="{val_x},{y_t}" size="{val_w},{h_t}" font="Regular;{f_tot}" foregroundColor="#0080ed99" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
 		+ footer
 		+ "</screen>"
-	).format(**m)
+	).format(**m))
 
 
 def _medium_metrics(desktop_w, desktop_h, position, overlay=False, custom_pos=None):
+	fs = _active_font_scale()
 	scale = max(0.65, desktop_w / 1920.0)
 
 	def sp(val):
 		return int(round(val * scale))
 
 	win_w = sp(500)
-	win_h = sp(264 if overlay else 318)
+	win_h = sp(292 if overlay else 346)
 	pad = sp(16)
 	in_w = win_w - 2 * pad
 	gap = sp(6)
@@ -289,17 +338,26 @@ def _medium_metrics(desktop_w, desktop_h, position, overlay=False, custom_pos=No
 		"half_w": int(in_w * 0.44),
 		"right_w": in_w - int(in_w * 0.44),
 		"half_x": pad + int(in_w * 0.44),
+		"c0_x": pad,
+		"c0_w": sp(88),
+		"c1_x": pad + sp(88),
+		"c2_x": pad + sp(88) + (in_w - sp(88)) // 4,
+		"c3_x": pad + sp(88) + 2 * ((in_w - sp(88)) // 4),
+		"c4_x": pad + sp(88) + 3 * ((in_w - sp(88)) // 4),
+		"cw": (in_w - sp(88)) // 4,
 		"hdr_h": hdr_h,
 		"hdr_th": hdr_h - 6,
-		"f_hdr": max(17, sp(25)),
-		"f_md": max(17, sp(25)),
-		"f_sm": max(14, sp(18)),
+		"f_hdr": max(17, sp(25 * fs)),
+		"f_md": max(17, sp(25 * fs)),
+		"f_sm": max(14, sp(18 * fs)),
 		"f_btn": max(13, sp(16)),
 		"y1": hdr_h + sp(12),
 		"y2": hdr_h + sp(46),
 		"y3": hdr_h + sp(88),
 		"y4": hdr_h + sp(132),
-		"y5": hdr_h + sp(176),
+		"y_spk": hdr_h + sp(174),
+		"spk_h": sp(22),
+		"y5": hdr_h + sp(204),
 		"y6": win_h - sp(36),
 		"yb": win_h - sp(40),
 		"rh_sm": sp(30),
@@ -329,7 +387,16 @@ def build_medium_skin(desktop_w, desktop_h, position="top_right", transparency="
 			'<eLabel position="{b4},{yb}" size="{btn_w},3" backgroundColor="#002980b9" zPosition="2" />'
 			'<widget name="key_blue" position="{b4},{y6}" size="{btn_w},{rh_sm}" font="Regular;{f_btn}" foregroundColor="#00dce6f2" transparent="1" halign="center" zPosition="2" />'
 		)
-	return (
+	spk_gap = max(2, int(round(m["in_w"] / 16.0)))
+	spk_w = max(4, spk_gap - 3)
+	spk_parts = []
+	for i in range(16):
+		sx_pos = m["pad"] + i * spk_gap
+		spk_parts.append(
+			f'<widget name="mbar_{i}" position="{sx_pos},{{y_spk}}" size="{spk_w},2" backgroundColor="#0000d4ff" zPosition="3" />'
+		)
+	sparkline = "".join(spk_parts)
+	return _apply_theme((
 		'<screen name="BitrateProMedium" position="{x},{y}" size="{win_w},{win_h}" '
 		'title="BitratePro Medium" zPosition="100" flags="wfNoBorder" backgroundColor="{bg_main}">'
 		'<eLabel position="0,0" size="{win_w},{hdr_h}" backgroundColor="{bg_hdr}" zPosition="-1" />'
@@ -338,19 +405,32 @@ def build_medium_skin(desktop_w, desktop_h, position="top_right", transparency="
 		'foregroundColor="#00ffffff" backgroundColor="{bg_hdr}" transparent="1" valign="center" noWrap="1" zPosition="2" />'
 		'<widget name="stream_info" position="{half_x},4" size="{right_w},{hdr_th}" font="Regular;{f_sm}" '
 		'foregroundColor="#00ffd166" backgroundColor="{bg_hdr}" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
-		'<widget name="mini_hdr" position="{pad},{y1}" size="{in_w},{rh_sm}" font="Regular;{f_sm}" foregroundColor="#0090a4bc" transparent="1" zPosition="2" />'
-		'<widget name="mini_video" position="{pad},{y2}" size="{in_w},{rh_md}" font="Regular;{f_md}" foregroundColor="#0000d4ff" transparent="1" zPosition="2" />'
-		'<widget name="mini_audio" position="{pad},{y3}" size="{in_w},{rh_md}" font="Regular;{f_md}" foregroundColor="#00ffd166" transparent="1" zPosition="2" />'
+		'<widget name="mh_lbl" position="{c0_x},{y1}" size="{c0_w},{rh_sm}" font="Regular;{f_sm}" foregroundColor="#0090a4bc" transparent="1" halign="left" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mh_cur" position="{c1_x},{y1}" size="{cw},{rh_sm}" font="Regular;{f_sm}" foregroundColor="#0090a4bc" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mh_min" position="{c2_x},{y1}" size="{cw},{rh_sm}" font="Regular;{f_sm}" foregroundColor="#0090a4bc" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mh_max" position="{c3_x},{y1}" size="{cw},{rh_sm}" font="Regular;{f_sm}" foregroundColor="#0090a4bc" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mh_avg" position="{c4_x},{y1}" size="{cw},{rh_sm}" font="Regular;{f_sm}" foregroundColor="#0090a4bc" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mv_lbl" position="{c0_x},{y2}" size="{c0_w},{rh_md}" font="Regular;{f_md}" foregroundColor="#0000d4ff" transparent="1" halign="left" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mv_cur" position="{c1_x},{y2}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#0000d4ff" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mv_min" position="{c2_x},{y2}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#0000d4ff" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mv_max" position="{c3_x},{y2}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#0000d4ff" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="mv_avg" position="{c4_x},{y2}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#0000d4ff" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="ma_lbl" position="{c0_x},{y3}" size="{c0_w},{rh_md}" font="Regular;{f_md}" foregroundColor="#00ffd166" transparent="1" halign="left" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="ma_cur" position="{c1_x},{y3}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#00ffd166" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="ma_min" position="{c2_x},{y3}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#00ffd166" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="ma_max" position="{c3_x},{y3}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#00ffd166" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
+		'<widget name="ma_avg" position="{c4_x},{y3}" size="{cw},{rh_md}" font="Regular;{f_md}" foregroundColor="#00ffd166" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />'
 		'<widget name="total_live" position="{pad},{y4}" size="{in_w},{rh_md}" font="Regular;{f_md}" foregroundColor="#0080ed99" transparent="1" zPosition="2" />'
-		'<widget name="video_bar" position="{pad},{y5}" size="{in_w},{bar_h}" backgroundColor="#00263244" foregroundColor="#0000d4ff" zPosition="2" />'
+		+ sparkline
+		+ '<widget name="video_bar" position="{pad},{y5}" size="{in_w},{bar_h}" backgroundColor="#00263244" foregroundColor="#0000d4ff" zPosition="2" />'
 		+ footer
 		+ "</screen>"
-	).format(**m)
+	).format(**m))
 
 
 def build_setup_skin(desktop_w):
 	if desktop_w >= 1920:
-		return """
+		return _apply_theme("""
 		<screen name="BitrateProSetup" position="center,center" size="1180,768" title="BitratePro - Podešavanja" flags="wfNoBorder" backgroundColor="#1211161f">
 			<eLabel position="0,0" size="1180,72" backgroundColor="#080d131b" zPosition="-1" />
 			<eLabel position="0,70" size="1180,3" backgroundColor="#0000d4ff" zPosition="1" />
@@ -370,8 +450,8 @@ def build_setup_skin(desktop_w):
 			<widget name="key_yellow" position="602,694" size="262,50" font="Regular;24" foregroundColor="#000000" backgroundColor="#00f39c12" transparent="1" halign="center" valign="center" zPosition="2" />
 			<eLabel position="888,694" size="262,50" backgroundColor="#002980b9" zPosition="0" />
 			<widget name="key_blue" position="888,694" size="262,50" font="Regular;24" foregroundColor="#00ffffff" backgroundColor="#002980b9" transparent="1" halign="center" valign="center" zPosition="2" />
-		</screen>"""
-	return """
+		</screen>""")
+	return _apply_theme("""
 		<screen name="BitrateProSetup" position="center,center" size="860,540" title="BitratePro - Podešavanja" flags="wfNoBorder" backgroundColor="#1211161f">
 			<eLabel position="0,0" size="860,52" backgroundColor="#080d131b" zPosition="-1" />
 			<eLabel position="0,50" size="860,2" backgroundColor="#0000d4ff" zPosition="1" />
@@ -391,4 +471,29 @@ def build_setup_skin(desktop_w):
 			<widget name="key_yellow" position="438,482" size="192,40" font="Regular;18" foregroundColor="#000000" backgroundColor="#00f39c12" transparent="1" halign="center" valign="center" zPosition="2" />
 			<eLabel position="646,482" size="192,40" backgroundColor="#002980b9" zPosition="0" />
 			<widget name="key_blue" position="646,482" size="192,40" font="Regular;18" foregroundColor="#00ffffff" backgroundColor="#002980b9" transparent="1" halign="center" valign="center" zPosition="2" />
-		</screen>"""
+		</screen>""")
+
+
+def build_ts_inspector_skin(desktop_w, transparency="semi"):
+	bg_main, bg_card, bg_hdr = _resolve_palette(transparency)
+	if desktop_w >= 1920:
+		return _apply_theme(f"""
+		<screen name="BitrateProTsInspector" position="center,center" size="980,580" title="BitratePro TS Inspector" zPosition="110" flags="wfNoBorder" backgroundColor="{bg_main}">
+			<eLabel position="0,0" size="980,68" backgroundColor="{bg_hdr}" zPosition="-1" />
+			<eLabel position="0,66" size="980,3" backgroundColor="#0000d4ff" zPosition="1" />
+			<widget name="ts_title" position="30,12" size="640,44" font="Regular;30" foregroundColor="#00ffffff" backgroundColor="{bg_hdr}" transparent="1" valign="center" zPosition="2" />
+			<widget name="ts_ch" position="660,16" size="290,36" font="Regular;22" foregroundColor="#00ffd166" backgroundColor="{bg_hdr}" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />
+			<eLabel position="28,88" size="924,424" backgroundColor="{bg_card}" zPosition="0" />
+			<widget name="ts_body" position="54,110" size="872,380" font="Regular;25" foregroundColor="#00dce6f2" backgroundColor="{bg_card}" transparent="1" valign="top" zPosition="2" />
+			<widget name="ts_hint" position="28,526" size="924,38" font="Regular;22" foregroundColor="#0090a4bc" transparent="1" halign="center" valign="center" zPosition="2" />
+		</screen>""")
+	return _apply_theme(f"""
+		<screen name="BitrateProTsInspector" position="center,center" size="700,420" title="BitratePro TS Inspector" zPosition="110" flags="wfNoBorder" backgroundColor="{bg_main}">
+			<eLabel position="0,0" size="700,50" backgroundColor="{bg_hdr}" zPosition="-1" />
+			<eLabel position="0,48" size="700,2" backgroundColor="#0000d4ff" zPosition="1" />
+			<widget name="ts_title" position="20,8" size="460,34" font="Regular;21" foregroundColor="#00ffffff" backgroundColor="{bg_hdr}" transparent="1" valign="center" zPosition="2" />
+			<widget name="ts_ch" position="470,10" size="210,30" font="Regular;16" foregroundColor="#00ffd166" backgroundColor="{bg_hdr}" transparent="1" halign="right" valign="center" noWrap="1" zPosition="2" />
+			<eLabel position="18,64" size="664,308" backgroundColor="{bg_card}" zPosition="0" />
+			<widget name="ts_body" position="36,78" size="628,280" font="Regular;18" foregroundColor="#00dce6f2" backgroundColor="{bg_card}" transparent="1" valign="top" zPosition="2" />
+			<widget name="ts_hint" position="18,380" size="664,28" font="Regular;15" foregroundColor="#0090a4bc" transparent="1" halign="center" valign="center" zPosition="2" />
+		</screen>""")

@@ -1,4 +1,4 @@
-AC_INIT([bitratepro], [1.0.2])
+AC_INIT([bitratepro], [1.1.0])
 AM_INIT_AUTOMAKE([foreign subdir-objects])
 
 AM_PATH_PYTHON

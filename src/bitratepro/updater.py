@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -14,6 +15,8 @@ from .i18n import CFG, tr
 
 GITHUB_API_LATEST = "https://api.github.com/repos/andrejicd/BitratePro/releases/latest"
 UPDATE_IPK_PATH = "/tmp/bitratepro_update.ipk"
+AUTO_CHECK_STAMP = "/tmp/.bitratepro_upd_chk"
+AUTO_CHECK_INTERVAL = 86400
 _CHECK_STATE = {"done_auto": False, "busy": False}
 
 
@@ -128,6 +131,14 @@ def check_for_update(session, auto_check=False):
 	if auto_check:
 		if not CFG.auto_update_check.value or _CHECK_STATE["done_auto"]:
 			return
+		try:
+			if os.path.exists(AUTO_CHECK_STAMP) and (time.time() - os.path.getmtime(AUTO_CHECK_STAMP)) < AUTO_CHECK_INTERVAL:
+				_CHECK_STATE["done_auto"] = True
+				return
+			with open(AUTO_CHECK_STAMP, "w", encoding="utf-8") as sf:
+				sf.write(str(int(time.time())))
+		except OSError:
+			pass
 		_CHECK_STATE["done_auto"] = True
 	if _CHECK_STATE["busy"]:
 		return

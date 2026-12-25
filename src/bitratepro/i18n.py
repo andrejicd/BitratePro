@@ -2,7 +2,7 @@ import glob
 import os
 from Components.config import ConfigInteger, ConfigSelection, ConfigSubsection, ConfigYesNo, config
 
-from . import __version__
+from . import __author__, __version__
 
 try:
 	from Components.Renderer.Picon import getPiconName
@@ -39,7 +39,7 @@ CA_NAMES = {
 
 TR = {
 	"sr": {
-		"title": f"BITRATE PRO v{__version__}",
+		"title": f"BITRATE PRO v{__version__}  •  {__author__}",
 		"top_hint": "[MENU] Meni  •  [PLAVO] Podešavanja",
 		"exit": "Izlaz",
 		"reset": "Reset statistike",
@@ -71,15 +71,32 @@ TR = {
 		"history": "Trend protoka (poslednjih 20 uzoraka)",
 		"recent": "Poslednji (kbit/s)",
 		"mini_hdr": "Tok       Tren      Min      Maks     Pros",
-		"menu_title": "BitratePro — Glavni Meni",
+		"col_stream": "Tok",
+		"col_cur": "Tren",
+		"col_min": "Min",
+		"col_max": "Maks",
+		"col_avg": "Pros",
+		"menu_title": f"BitratePro — Glavni Meni ({__author__})",
 		"m_settings": "Podešavanja aplikacije",
 		"m_toggle": "Prebaci prikaz (Puni / Srednji / Kompaktni)",
+		"m_audio": "Audio trake (prikaz / promena)",
+		"m_ts_info": "Napredni TS protok (TTX / Titlovi / PCR / TP)",
+		"ts_title": "BitratePro — TS / Transponder Analiza",
+		"ts_hint": "[OK / EXIT] Zatvori  •  [ZELENO] Reset",
+		"m_diag": "Dijagnostika demux-a (sačuvaj log)",
+		"m_csv": "CSV log: snimanje / status (/tmp/bitratepro_log.csv)",
 		"m_reset": "Resetuj statistiku i brojače sesije",
 		"m_export": "Sačuvaj izveštaj merenja (/tmp/bitratepro_report.txt)",
 		"m_details": "Detaljne tehničke informacije o kanalu",
 		"m_satfinder": "Otvori Signal Finder (Jačina signala)",
 		"m_update": "Proveri ažuriranja (GitHub)",
 		"m_about": "O aplikaciji (BitratePro)",
+		"audio_title": "Izaberite audio traku",
+		"audio_none": "Nema dostupnih audio traka na ovom kanalu.",
+		"audio_switched": "Audio traka promenjena (PID %s).",
+		"diag_saved": "Dijagnostika sačuvana u:\n/tmp/bitratepro_debug.log",
+		"csv_on": "CSV log UKLJUČEN:\n/tmp/bitratepro_log.csv",
+		"csv_off": "CSV log ISKLJUČEN.",
 		"upd_latest": "Imate najnoviju verziju (v%s).",
 		"upd_available": "Dostupna je nova verzija v%s (trenutna: v%s).\nŽelite li da je instalirate sada?",
 		"upd_downloading": "Preuzimanje i instalacija BitratePro v%s...",
@@ -90,10 +107,10 @@ TR = {
 		"saved_report": "Izveštaj je uspešno sačuvan u:\n/tmp/bitratepro_report.txt",
 		"err_report": "Greška pri čuvanju izveštaja:\n",
 		"no_satfinder": "Signal Finder modul nije pronađen na ovom imidžu.",
-		"setup_title": f"BitratePro v{__version__} — Podešavanja",
+		"setup_title": f"BitratePro v{__version__} — Podešavanja ({__author__})",
 	},
 	"en": {
-		"title": f"BITRATE PRO v{__version__}",
+		"title": f"BITRATE PRO v{__version__}  •  {__author__}",
 		"top_hint": "[MENU] Menu  •  [BLUE] Settings",
 		"exit": "Exit",
 		"reset": "Reset Stats",
@@ -125,15 +142,32 @@ TR = {
 		"history": "Bitrate trend (last 20 samples)",
 		"recent": "Recent (kbit/s)",
 		"mini_hdr": "Stream    Cur       Min      Max      Avg",
-		"menu_title": "BitratePro — Main Menu",
+		"col_stream": "Stream",
+		"col_cur": "Cur",
+		"col_min": "Min",
+		"col_max": "Max",
+		"col_avg": "Avg",
+		"menu_title": f"BitratePro — Main Menu ({__author__})",
 		"m_settings": "Application Settings",
 		"m_toggle": "Switch View (Full / Medium / Compact)",
+		"m_audio": "Audio tracks (view / switch)",
+		"m_ts_info": "Advanced TS bitrate (TTX / Subs / PCR / TP)",
+		"ts_title": "BitratePro — TS / Transponder Inspector",
+		"ts_hint": "[OK / EXIT] Close  •  [GREEN] Reset",
+		"m_diag": "Demux diagnostics (save debug log)",
+		"m_csv": "CSV log: toggle (/tmp/bitratepro_log.csv)",
 		"m_reset": "Reset bitrate statistics and session counters",
 		"m_export": "Export measurement report (/tmp/bitratepro_report.txt)",
 		"m_details": "Detailed channel & PID technical info",
 		"m_satfinder": "Open Signal Finder / Satfinder",
 		"m_update": "Check for updates (GitHub)",
 		"m_about": "About BitratePro",
+		"audio_title": "Select audio track",
+		"audio_none": "No audio tracks available on this service.",
+		"audio_switched": "Audio track switched (PID %s).",
+		"diag_saved": "Diagnostics saved to:\n/tmp/bitratepro_debug.log",
+		"csv_on": "CSV logging ENABLED:\n/tmp/bitratepro_log.csv",
+		"csv_off": "CSV logging DISABLED.",
 		"upd_latest": "You already have the latest version (v%s).",
 		"upd_available": "New version v%s is available (current: v%s).\nInstall now?",
 		"upd_downloading": "Downloading and installing BitratePro v%s...",
@@ -144,7 +178,149 @@ TR = {
 		"saved_report": "Report saved successfully to:\n/tmp/bitratepro_report.txt",
 		"err_report": "Failed to save report:\n",
 		"no_satfinder": "Signal Finder module is not available on this image.",
-		"setup_title": f"BitratePro v{__version__} — Settings",
+		"setup_title": f"BitratePro v{__version__} — Settings ({__author__})",
+	},
+	"de": {
+		"title": f"BITRATE PRO v{__version__}  •  {__author__}",
+		"top_hint": "[MENU] Menü  •  [BLAU] Einstellungen",
+		"exit": "Beenden",
+		"reset": "Reset",
+		"mini_osd": "Mini OSD",
+		"med_view": "Mittel",
+		"full_view": "Vollbild",
+		"settings": "Setup",
+		"cancel": "Abbruch",
+		"save": "Speichern",
+		"defaults": "Standard",
+		"position": "Position",
+		"m_pos_mini": "Position verschieben: Kompaktes Mini OSD",
+		"m_pos_med": "Position verschieben: Mittel (Tabelle)",
+		"video_cap": "VIDEO-BITRATE",
+		"audio_cap": "AUDIO-BITRATE",
+		"stream_cap": "NETZWERK-STREAM (IPTV)",
+		"total_cap": "GESAMT-BITRATE",
+		"waiting": "Messung läuft...",
+		"no_service": "Kein aktiver Sender",
+		"stopped": "Sender gestoppt",
+		"fta": "Frei empfangbar (FTA)",
+		"crypted": "Verschlüsselt",
+		"min": "Min",
+		"max": "Max",
+		"avg": "Ø",
+		"peak": "Spitze",
+		"data": "Daten",
+		"time": "Zeit",
+		"history": "Bitraten-Verlauf (letzte 20 Werte)",
+		"recent": "Letzte (kbit/s)",
+		"mini_hdr": "Stream    Akt       Min      Max      Ø",
+		"col_stream": "Stream",
+		"col_cur": "Akt",
+		"col_min": "Min",
+		"col_max": "Max",
+		"col_avg": "Ø",
+		"menu_title": f"BitratePro — Hauptmenü ({__author__})",
+		"m_settings": "Einstellungen",
+		"m_toggle": "Ansicht wechseln (Voll / Mittel / Kompakt)",
+		"m_audio": "Audiospuren (anzeigen / wechseln)",
+		"m_ts_info": "Erweiterte TS-Bitrate (TTX / UT / PCR / TP)",
+		"ts_title": "BitratePro — TS / Transponder-Analyse",
+		"ts_hint": "[OK / EXIT] Schließen  •  [GRÜN] Reset",
+		"m_diag": "Demux-Diagnose (Log speichern)",
+		"m_csv": "CSV-Log: umschalten (/tmp/bitratepro_log.csv)",
+		"m_reset": "Statistik zurücksetzen",
+		"m_export": "Bericht speichern (/tmp/bitratepro_report.txt)",
+		"m_details": "Technische Sender- & PID-Infos",
+		"m_satfinder": "Signal Finder öffnen",
+		"m_update": "Nach Updates suchen (GitHub)",
+		"m_about": "Über BitratePro",
+		"audio_title": "Audiospur wählen",
+		"audio_none": "Keine Audiospuren verfügbar.",
+		"audio_switched": "Audiospur gewechselt (PID %s).",
+		"diag_saved": "Diagnose gespeichert:\n/tmp/bitratepro_debug.log",
+		"csv_on": "CSV-Log AKTIVIERT:\n/tmp/bitratepro_log.csv",
+		"csv_off": "CSV-Log DEAKTIVIERT.",
+		"upd_latest": "Sie haben bereits die neueste Version (v%s).",
+		"upd_available": "Neue Version v%s verfügbar (aktuell: v%s).\nJetzt installieren?",
+		"upd_downloading": "Lade BitratePro v%s herunter...",
+		"upd_done_restart": "BitratePro v%s installiert!\nEnigma2 GUI jetzt neu starten?",
+		"upd_err_net": "Fehler bei Verbindung zu GitHub:\n",
+		"upd_err_no_ipk": "Keine .ipk-Datei im Release gefunden.",
+		"upd_err_install": "Installation fehlgeschlagen:\n",
+		"saved_report": "Bericht gespeichert:\n/tmp/bitratepro_report.txt",
+		"err_report": "Fehler beim Speichern:\n",
+		"no_satfinder": "Signal Finder auf diesem Image nicht verfügbar.",
+		"setup_title": f"BitratePro v{__version__} — Einstellungen ({__author__})",
+	},
+	"pl": {
+		"title": f"BITRATE PRO v{__version__}  •  {__author__}",
+		"top_hint": "[MENU] Menu  •  [NIEB] Ustawienia",
+		"exit": "Wyjdź",
+		"reset": "Resetuj",
+		"mini_osd": "Mini OSD",
+		"med_view": "Średni",
+		"full_view": "Pełny",
+		"settings": "Ustawienia",
+		"cancel": "Anuluj",
+		"save": "Zapisz",
+		"defaults": "Domyślne",
+		"position": "Pozycja",
+		"m_pos_mini": "Przesuń pozycję: Kompaktowe Mini OSD",
+		"m_pos_med": "Przesuń pozycję: Średni (Tabela)",
+		"video_cap": "BITRATE WIDEO",
+		"audio_cap": "BITRATE AUDIO",
+		"stream_cap": "STRUMIEŃ SIECIOWY (IPTV)",
+		"total_cap": "CAŁKOWITY BITRATE",
+		"waiting": "Pomiar...",
+		"no_service": "Brak aktywnego kanału",
+		"stopped": "Kanał zatrzymany",
+		"fta": "Niekodowany (FTA)",
+		"crypted": "Kodowany",
+		"min": "Min",
+		"max": "Maks",
+		"avg": "Śr.",
+		"peak": "Szczyt",
+		"data": "Dane",
+		"time": "Czas",
+		"history": "Trend bitrate (ostatnie 20 próbek)",
+		"recent": "Ostatnie (kbit/s)",
+		"mini_hdr": "Strumień  Akt       Min      Maks     Śr.",
+		"col_stream": "Strum.",
+		"col_cur": "Akt",
+		"col_min": "Min",
+		"col_max": "Maks",
+		"col_avg": "Śr.",
+		"menu_title": f"BitratePro — Menu Główne ({__author__})",
+		"m_settings": "Ustawienia aplikacji",
+		"m_toggle": "Zmień widok (Pełny / Średni / Kompaktowy)",
+		"m_audio": "Ścieżki audio (lista / przełącz)",
+		"m_ts_info": "Zaawansowany TS (TTX / Napisy / PCR / TP)",
+		"ts_title": "BitratePro — Analiza TS / Transpondera",
+		"ts_hint": "[OK / EXIT] Zamknij  •  [ZIELONY] Reset",
+		"m_diag": "Diagnostyka demux (zapisz log)",
+		"m_csv": "Log CSV: przełącz (/tmp/bitratepro_log.csv)",
+		"m_reset": "Resetuj statystyki sesji",
+		"m_export": "Zapisz raport (/tmp/bitratepro_report.txt)",
+		"m_details": "Szczegóły techniczne kanału i PID",
+		"m_satfinder": "Otwórz Signal Finder",
+		"m_update": "Sprawdź aktualizacje (GitHub)",
+		"m_about": "O programie (BitratePro)",
+		"audio_title": "Wybierz ścieżkę audio",
+		"audio_none": "Brak dostępnych ścieżek audio.",
+		"audio_switched": "Przełączono ścieżkę audio (PID %s).",
+		"diag_saved": "Diagnostyka zapisana:\n/tmp/bitratepro_debug.log",
+		"csv_on": "Log CSV WŁĄCZONY:\n/tmp/bitratepro_log.csv",
+		"csv_off": "Log CSV WYŁĄCZONY.",
+		"upd_latest": "Masz najnowszą wersję (v%s).",
+		"upd_available": "Dostępna nowa wersja v%s (aktualna: v%s).\nZainstalować teraz?",
+		"upd_downloading": "Pobieranie i instalacja BitratePro v%s...",
+		"upd_done_restart": "BitratePro v%s zainstalowany!\nZrestartować Enigma2 GUI teraz?",
+		"upd_err_net": "Błąd połączenia z GitHub:\n",
+		"upd_err_no_ipk": "Brak pliku .ipk w wydaniu GitHub.",
+		"upd_err_install": "Błąd instalacji:\n",
+		"saved_report": "Raport zapisany:\n/tmp/bitratepro_report.txt",
+		"err_report": "Błąd zapisu raportu:\n",
+		"no_satfinder": "Signal Finder nie jest dostępny w tym obrazie.",
+		"setup_title": f"BitratePro v{__version__} — Ustawienia ({__author__})",
 	},
 }
 
@@ -152,7 +328,10 @@ TR = {
 def init_plugin_config():
 	config.plugins.bitratepro = ConfigSubsection()
 	cfg = config.plugins.bitratepro
-	cfg.ui_lang = ConfigSelection(default="sr", choices=[("sr", "Srpski"), ("en", "English")])
+	cfg.ui_lang = ConfigSelection(
+		default="sr",
+		choices=[("sr", "Srpski"), ("en", "English"), ("de", "Deutsch"), ("pl", "Polski")],
+	)
 	cfg.startup_mode = ConfigSelection(
 		default="dashboard",
 		choices=[
@@ -195,6 +374,23 @@ def init_plugin_config():
 			("net_only", "Mrežni protok interfejsa (IPTV / LAN)"),
 		],
 	)
+	cfg.theme = ConfigSelection(
+		default="cyan",
+		choices=[
+			("cyan", "Cyber Cyan"),
+			("green", "Classic Green"),
+			("amber", "Amber Gold"),
+			("white", "Minimal White"),
+		],
+	)
+	cfg.font_scale = ConfigSelection(
+		default="normal",
+		choices=[
+			("normal", "Standard (100%)"),
+			("large", "Veći / Large (112%)"),
+			("xlarge", "Najveći / XL (124%)"),
+		],
+	)
 	cfg.transparency = ConfigSelection(
 		default="semi",
 		choices=[
@@ -212,6 +408,28 @@ def init_plugin_config():
 			("80", "80 Mbit/s (High-Bitrate Feed)"),
 		],
 	)
+	cfg.smoothing = ConfigYesNo(default=False)
+	cfg.low_video_warn = ConfigSelection(
+		default="0",
+		choices=[
+			("0", "Isključeno / Off"),
+			("1000", "< 1000 kbit/s"),
+			("2000", "< 2000 kbit/s"),
+			("3000", "< 3000 kbit/s"),
+			("5000", "< 5000 kbit/s"),
+		],
+	)
+	cfg.low_snr_warn = ConfigSelection(
+		default="0",
+		choices=[
+			("0", "Isključeno / Off"),
+			("40", "< 40%"),
+			("50", "< 50%"),
+			("60", "< 60%"),
+			("70", "< 70%"),
+		],
+	)
+	cfg.csv_logging = ConfigYesNo(default=False)
 	cfg.show_in_extensions = ConfigYesNo(default=True)
 	cfg.auto_update_check = ConfigYesNo(default=True)
 	cfg.auto_show = ConfigSelection(
@@ -245,8 +463,10 @@ CFG = init_plugin_config()
 
 
 def tr(key):
-	lang = CFG.ui_lang.value if CFG.ui_lang.value in TR else "sr"
-	return TR[lang].get(key, key)
+	lang = CFG.ui_lang.value if CFG.ui_lang.value in TR else "en"
+	if key in TR[lang]:
+		return TR[lang][key]
+	return TR["en"].get(key, key)
 
 
 def format_rate(kbps, short=False):
