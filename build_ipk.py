@@ -23,6 +23,7 @@ exit 0
 POSTINST_SCRIPT = """#!/bin/sh
 PLUGIN_DIR="/usr/lib/enigma2/python/Plugins/Extensions/BitratePro"
 rm -rf "$PLUGIN_DIR/__pycache__" "$PLUGIN_DIR"/*.pyc "$PLUGIN_DIR"/*.pyo 2>/dev/null || true
+chmod 755 "$PLUGIN_DIR"/bin/bitratepro_calc_* 2>/dev/null || true
 echo "BitratePro installed successfully. Restart Enigma2 GUI to load changes."
 exit 0
 """
@@ -166,6 +167,8 @@ def _should_pack_plugin_file(rel_parts, filename):
 		return False
 	if filename in ("Makefile", "Makefile.am", "Makefile.in"):
 		return False
+	if rel_parts[0] == "bin" and filename.startswith("bitratepro_calc_"):
+		return True
 	return filename.endswith((".py", ".info", ".png", ".xml"))
 
 
@@ -199,7 +202,7 @@ def build_data_tar_gz(plugin_src_dir):
 				_ensure_tar_dirs(tar, added_dirs, os.path.dirname(arc_path), now)
 				with open(full_path, "rb") as src_file:
 					payload = src_file.read()
-				mode = 0o644
+				mode = 0o755 if rel_path.startswith("bin/") else 0o644
 				_add_tar_bytes(tar, arc_path, payload, mode=mode, mtime=os.path.getmtime(full_path))
 		_pack_locales_into_tar(tar, added_dirs, plugin_src_dir, now)
 	return buf.getvalue()

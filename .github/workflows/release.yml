@@ -16,6 +16,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install cross-compilers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends             gcc-arm-linux-gnueabihf             gcc-aarch64-linux-gnu             gcc-mipsel-linux-gnu             linux-libc-dev-armhf-cross             linux-libc-dev-arm64-cross             linux-libc-dev-mipsel-cross || true
+
+      - name: Build native C helpers (armv7l, aarch64, mipsel)
+        run: |
+          mkdir -p src/bitratepro/bin
+          CFLAGS="-O2 -Wall -static -s"
+          arm-linux-gnueabihf-gcc $CFLAGS native/bitratepro_calc.c -o src/bitratepro/bin/bitratepro_calc_armv7l || echo "warn: armv7l build skipped"
+          aarch64-linux-gnu-gcc   $CFLAGS native/bitratepro_calc.c -o src/bitratepro/bin/bitratepro_calc_aarch64 || echo "warn: aarch64 build skipped"
+          mipsel-linux-gnu-gcc    $CFLAGS native/bitratepro_calc.c -o src/bitratepro/bin/bitratepro_calc_mipsel || echo "warn: mipsel build skipped"
+          ls -lh src/bitratepro/bin/ || true
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:

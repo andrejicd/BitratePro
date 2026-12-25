@@ -39,7 +39,11 @@ from .diag import (
 	write_debug_log,
 )
 from .pydemux import PyBitrateCalculator, PyMultiPidCalculator
-from .skins import build_dashboard_skin, build_medium_skin, build_mini_skin, build_setup_skin, get_theme_colors
+try:
+	from skin import parseColor as _parse_color
+except ImportError:
+	_parse_color = None
+from .skins import _medium_metrics, build_dashboard_skin, build_medium_skin, build_mini_skin, build_setup_skin, get_theme_colors
 from .ts_inspector import BitrateProTsInspector
 from .updater import check_for_update
 
@@ -896,30 +900,37 @@ class BitrateProScreen(Screen):
 			self._refresh_labels()
 
 	def _set_widget_color(self, name, hex_color):
+		if _parse_color is None:
+			return
+		cache = self._state.setdefault("colors", {})
+		if cache.get(name) == hex_color:
+			return
 		try:
-			from skin import parseColor
 			w = self[name]
 			if w and w.instance:
-				w.instance.setForegroundColor(parseColor(hex_color))
+				w.instance.setForegroundColor(_parse_color(hex_color))
+				cache[name] = hex_color
 		except Exception:
 			pass
 
 	def _update_medium_sparkline(self):
-		from .skins import _medium_metrics
-		desktop = getDesktop(0)
-		dw = desktop.size().width() if desktop else 1920
-		dh = desktop.size().height() if desktop else 1080
-		m = _medium_metrics(
-			dw, dh, CFG.osd_position.value,
-			overlay=self._state["overlay"],
-			custom_pos=(CFG.med_x.value, CFG.med_y.value),
-		)
+		geom = self._state.get("med_geom")
+		if geom is None:
+			desktop = getDesktop(0)
+			dw = desktop.size().width() if desktop else 1920
+			dh = desktop.size().height() if desktop else 1080
+			m = _medium_metrics(
+				dw, dh, CFG.osd_position.value,
+				overlay=self._state["overlay"],
+				custom_pos=(CFG.med_x.value, CFG.med_y.value),
+			)
+			spk_gap = max(2, int(round(m["in_w"] / 16.0)))
+			geom = (m["pad"], spk_gap, max(4, spk_gap - 3), m["y_spk"] + m["spk_h"], m["spk_h"])
+			self._state["med_geom"] = geom
 		hist = self._stats["history"][-16:]
 		hi = max(hist) if hist else 1
 		padded = ([0] * max(0, 16 - len(hist)) + hist)[-16:]
-		spk_gap = max(2, int(round(m["in_w"] / 16.0)))
-		spk_w = max(4, spk_gap - 3)
-		base_y = m["y_spk"] + m["spk_h"]
+		base_y = geom[3]
 		for idx, val in enumerate(padded):
 			w = self[f"mbar_{idx}"]
 			if not w or not w.instance:
@@ -927,9 +938,9 @@ class BitrateProScreen(Screen):
 			if val <= 0 or hi <= 0:
 				w.hide()
 			else:
-				bh = max(3, int(round((val / hi) * m["spk_h"])))
-				w.instance.move(ePoint(m["pad"] + idx * spk_gap, base_y - bh))
-				w.instance.resize(eSize(spk_w, bh))
+				bh = max(3, int(round((val / hi) * geom[4])))
+				w.instance.move(ePoint(geom[0] + idx * geom[1], base_y - bh))
+				w.instance.resize(eSize(geom[2], bh))
 				w.show()
 
 	def _record_total_sample(self, total_kbps):

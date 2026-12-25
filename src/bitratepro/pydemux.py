@@ -1,8 +1,11 @@
 import glob
-from os import O_NONBLOCK, O_RDONLY, close as os_close, open as os_open, read as os_read
+import io
+import os
+from os import O_NONBLOCK, O_RDONLY, close as os_close, open as os_open
 from os.path import exists
 import select
 import struct
+import subprocess
 import threading
 from time import monotonic
 from enigma import eTimer
@@ -22,6 +25,24 @@ DMX_OUT_TAP = 1
 DMX_OUT_TSDEMUX_TAP = 3
 DMX_PES_OTHER = 20
 DMX_IMMEDIATE_START = 4
+
+
+def _find_native_helper():
+	if os_uname is None:
+		return None
+	machine = os_uname().machine.lower()
+	if "aarch64" in machine or "arm64" in machine:
+		name = "bitratepro_calc_aarch64"
+	elif "arm" in machine:
+		name = "bitratepro_calc_armv7l"
+	elif "mips" in machine:
+		name = "bitratepro_calc_mipsel"
+	else:
+		return None
+	path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bin", name)
+	if os.path.isfile(path) and os.access(path, os.X_OK):
+		return path
+	return None
 
 
 def _get_dmx_ioctls():
@@ -80,15 +101,76 @@ class PyBitrateCalculator:
 			"last_error": "",
 		}
 		self._rt = {"fd": -1, "bytes": 0, "ts": monotonic(), "thread": None, "stop_ev": threading.Event()}
+		self._proc = None
+		self._pending = None
 		self._timer = {"obj": eTimer(), "conn": None}
 
-		if fcntl is None or not (0 <= pid < 0x1FFF or pid == 0x2000):
-			self._cfg["last_error"] = "invalid pid or no fcntl"
+		if not (0 <= pid < 0x1FFF or pid == 0x2000):
+			self._cfg["last_error"] = "invalid pid"
+			return
+
+		if self._try_start_native():
+			self.active = True
+			self._bind_and_start_timer()
+			return
+
+		if fcntl is None:
+			self._cfg["last_error"] = "no fcntl"
 			return
 
 		if self._open_next_candidate(0):
 			self.active = True
 			self._bind_and_start_timer()
+
+	def _try_start_native(self):
+		helper = _find_native_helper()
+		if not helper:
+			return False
+		try:
+			cmd = [
+				helper,
+				"single",
+				str(self._cfg["pid"]),
+				str(self._cfg["interval"]),
+				str(self._cfg["buf_size"]),
+				"1" if self._cfg["payload_only"] else "0",
+			]
+			proc = subprocess.Popen(
+				cmd,
+				stdout=subprocess.PIPE,
+				stderr=subprocess.DEVNULL,
+				text=True,
+				bufsize=1,
+			)
+			self._proc = proc
+			self._cfg["last_mode"] = "NATIVE"
+			self._cfg["last_buf"] = self._cfg["buf_size"]
+			worker = threading.Thread(target=self._native_reader, args=(proc,), daemon=True)
+			self._rt["thread"] = worker
+			worker.start()
+			return True
+		except OSError as exc:
+			self._cfg["last_error"] = str(exc)
+			self._proc = None
+			return False
+
+	def _native_reader(self, proc):
+		try:
+			for line in proc.stdout:
+				parts = line.strip().split()
+				if not parts:
+					continue
+				if parts[0] == "RATE" and len(parts) >= 4:
+					kbps = int(parts[1])
+					self._cfg["last_dev"] = parts[2]
+					self._cfg["last_mode"] = parts[3]
+					self._cfg["got_data"] = self._cfg["got_data"] or kbps > 0
+					self._pending = kbps
+				elif parts[0] == "ERR":
+					self._cfg["last_error"] = " ".join(parts[1:])
+					break
+		except (OSError, ValueError):
+			pass
 
 	def get_diag(self):
 		return {
@@ -169,23 +251,45 @@ class PyBitrateCalculator:
 		worker.start()
 
 	def _reader_loop(self, fd, stop_ev):
-		while not stop_ev.is_set():
-			try:
-				ready, _, _ = select.select([fd], [], [], 0.2)
+		buf = bytearray(262144)
+		mv = memoryview(buf)
+		fio = io.FileIO(fd, "rb", closefd=False)
+		sel = select.select
+		try:
+			while not stop_ev.is_set():
+				ready, _, _ = sel([fd], [], [], 0.5)
 				if not ready:
 					continue
+				got = 0
 				while not stop_ev.is_set():
-					chunk = os_read(fd, 65536)
-					if not chunk:
+					n = fio.readinto(mv)
+					if not n:
 						break
-					self._rt["bytes"] += len(chunk)
-			except BlockingIOError:
-				continue
-			except (OSError, ValueError):
-				break
+					got += n
+				if got:
+					self._rt["bytes"] += got
+					stop_ev.wait(0.05)
+		except (OSError, ValueError):
+			pass
+		finally:
+			try:
+				fio.close()
+			except OSError:
+				pass
 
 	def _close_demux(self):
 		self._rt["stop_ev"].set()
+		proc = self._proc
+		self._proc = None
+		if proc is not None:
+			try:
+				proc.terminate()
+				proc.wait(timeout=0.3)
+			except (OSError, subprocess.TimeoutExpired):
+				try:
+					proc.kill()
+				except OSError:
+					pass
 		fd = self._rt["fd"]
 		self._rt["fd"] = -1
 		if fd >= 0:
@@ -215,6 +319,14 @@ class PyBitrateCalculator:
 	def _on_timeout(self):
 		if not self.active:
 			return
+		if self._proc is not None:
+			val = self._pending
+			self._pending = None
+			if val is not None:
+				for cb in list(self.callback):
+					cb(val, 1)
+			return
+
 		now = monotonic()
 		elapsed = now - self._rt["ts"]
 		byte_count = self._rt["bytes"]
@@ -253,7 +365,7 @@ class PyBitrateCalculator:
 
 
 class PyMultiPidCalculator:
-	"""Single-FD TS demux reader using DMX_ADD_PID for stubborn Broadcom drivers."""
+	"""Single-FD TS demux reader using DMX_ADD_PID (native C helper with Python fallback)."""
 
 	def __init__(self, pids, refreshinterval=1000, buffer_size=524288, payload_only=True):
 		self.callback = []
@@ -269,21 +381,24 @@ class PyMultiPidCalculator:
 		self._pids = clean_pids
 		self._interval = max(250, int(refreshinterval or 1000))
 		self._buf_size = max(65536, int(buffer_size or 524288))
+		self._payload_only = bool(payload_only)
 		self._scale = (184.0 / 188.0) if payload_only else 1.0
 		self._lock = threading.Lock()
 		self._counts = {p: 0 for p in clean_pids}
 		self._ts = monotonic()
 		self._fd = -1
+		self._proc = None
+		self._pending = None
 		self._stop_ev = threading.Event()
 		self._thread = None
 		self._timer = {"obj": eTimer(), "conn": None}
 		self._diag = {"dev": "-", "mode": "MULTI_TS", "buf_size": self._buf_size, "error": "", "got_data": False}
 
-		if fcntl is None or not clean_pids:
-			self._diag["error"] = "no pids or fcntl"
+		if not clean_pids:
+			self._diag["error"] = "no pids"
 			return
 
-		if self._open_multi():
+		if self._try_start_native() or (fcntl is not None and self._open_multi()):
 			self.active = True
 			timer = self._timer["obj"]
 			if hasattr(timer, "callback"):
@@ -291,6 +406,58 @@ class PyMultiPidCalculator:
 			elif hasattr(timer, "timeout"):
 				self._timer["conn"] = timer.timeout.connect(self._on_timeout)
 			timer.start(self._interval, False)
+
+	def _try_start_native(self):
+		helper = _find_native_helper()
+		if not helper:
+			return False
+		try:
+			cmd = [
+				helper,
+				"multi",
+				str(self._interval),
+				str(self._buf_size),
+				"1" if self._payload_only else "0",
+			] + [str(p) for p in self._pids]
+			proc = subprocess.Popen(
+				cmd,
+				stdout=subprocess.PIPE,
+				stderr=subprocess.DEVNULL,
+				text=True,
+				bufsize=1,
+			)
+			self._proc = proc
+			self._diag["mode"] = "NATIVE-MULTI_TS"
+			self._thread = threading.Thread(target=self._native_reader, args=(proc,), daemon=True)
+			self._thread.start()
+			return True
+		except OSError as exc:
+			self._diag["error"] = str(exc)
+			self._proc = None
+			return False
+
+	def _native_reader(self, proc):
+		try:
+			for line in proc.stdout:
+				raw = line.strip()
+				if raw.startswith("MULTI "):
+					body = raw[6:]
+					dev = "-"
+					if " | " in body:
+						body, dev = body.split(" | ", 1)
+					rates = {}
+					for tok in body.split():
+						if ":" in tok:
+							ps, ks = tok.split(":", 1)
+							rates[int(ps)] = int(ks)
+					self._diag["dev"] = dev
+					self._diag["got_data"] = self._diag["got_data"] or any(v > 0 for v in rates.values())
+					self._pending = rates
+				elif raw.startswith("ERR"):
+					self._diag["error"] = raw[4:].strip()
+					break
+		except (OSError, ValueError):
+			pass
 
 	def get_diag(self):
 		return dict(self._diag, pids=list(self._pids), scale=round(self._scale, 4))
@@ -337,21 +504,27 @@ class PyMultiPidCalculator:
 
 	def _reader_loop(self, fd, stop_ev):
 		buf = bytearray()
-		pid_set = set(self._pids)
-		while not stop_ev.is_set():
-			try:
-				ready, _, _ = select.select([fd], [], [], 0.2)
+		raw = bytearray(262144)
+		mv = memoryview(raw)
+		fio = io.FileIO(fd, "rb", closefd=False)
+		sel = select.select
+		pid_set = frozenset(self._pids)
+		try:
+			while not stop_ev.is_set():
+				ready, _, _ = sel([fd], [], [], 0.5)
 				if not ready:
 					continue
+				local = {}
 				while not stop_ev.is_set():
-					chunk = os_read(fd, 65536)
-					if not chunk:
+					rd = fio.readinto(mv)
+					if not rd:
 						break
-					buf.extend(chunk)
-					local = {}
+					buf.extend(mv[:rd])
+				n = len(buf)
+				if n >= 188:
 					idx = 0
-					n = len(buf)
-					while idx + 188 <= n:
+					end = n - 188
+					while idx <= end:
 						if buf[idx] != 0x47:
 							nxt = buf.find(0x47, idx + 1)
 							if nxt < 0:
@@ -363,20 +536,31 @@ class PyMultiPidCalculator:
 						if pid in pid_set:
 							local[pid] = local.get(pid, 0) + 188
 						idx += 188
-					if idx > 0:
-						del buf[:idx]
-					if local:
-						with self._lock:
-							for pid, cnt in local.items():
-								self._counts[pid] = self._counts.get(pid, 0) + cnt
-			except BlockingIOError:
-				continue
-			except (OSError, ValueError):
-				break
+					del buf[:idx]
+				if local:
+					with self._lock:
+						for pid, cnt in local.items():
+							self._counts[pid] = self._counts.get(pid, 0) + cnt
+				stop_ev.wait(0.06)
+		except (OSError, ValueError):
+			pass
+		finally:
+			try:
+				fio.close()
+			except OSError:
+				pass
 
 	def _on_timeout(self):
 		if not self.active:
 			return
+		if self._proc is not None:
+			rates = self._pending
+			self._pending = None
+			if rates is not None:
+				for cb in list(self.callback):
+					cb(rates, 1)
+			return
+
 		now = monotonic()
 		elapsed = now - self._ts
 		self._ts = now
@@ -405,6 +589,17 @@ class PyMultiPidCalculator:
 			timer.callback.remove(self._on_timeout)
 		self._timer["conn"] = None
 		self._stop_ev.set()
+		proc = self._proc
+		self._proc = None
+		if proc is not None:
+			try:
+				proc.terminate()
+				proc.wait(timeout=0.3)
+			except (OSError, subprocess.TimeoutExpired):
+				try:
+					proc.kill()
+				except OSError:
+					pass
 		fd = self._fd
 		self._fd = -1
 		if fd >= 0:
