@@ -27,6 +27,7 @@ from .i18n import (
 	is_stream_relay_path,
 	read_net_rx_bytes,
 	tr,
+	localize_config_choices,
 )
 from .autoshow import AutoShowManager
 from .positioner import BitrateProPositioner
@@ -133,7 +134,9 @@ class BitrateProSetup(ConfigListScreen, Screen):
 	def _build_entries(self):
 		if CFG.ui_lang.value == "sr":
 			specs = [
-				("Jezik aplikacije", CFG.ui_lang, "Izaberite jezik korisničkog interfejsa (Srpski ili Engleski)."),
+				("Prikaz protoka pri promeni kanala (Uklj./Isklj.)", CFG.auto_show, "Uključi ili isključi automatski prikaz pri šaltanju kanala (Isključeno / Kompaktni / Srednji / Puni)."),
+				("Trajanje automatskog prikaza", CFG.auto_duration, "Koliko dugo ostaje automatski prikaz nakon promene kanala."),
+				("Jezik aplikacije", CFG.ui_lang, "Izaberite jezik korisničkog interfejsa (Srpski, Engleski, Poljski, Nemački, Španski, Italijanski, Turski)."),
 				("Podrazumevani prikaz pri pokretanju", CFG.startup_mode, "Puni Analizator, Srednji (tabela) ili Kompaktni prikaz."),
 				("Pozicija Mini OSD prozora", CFG.osd_position, "Ugao ekrana u kom stoji Mini OSD preko TV slike."),
 				("Interval osvežavanja", CFG.refresh_ms, "Koliko često se preračunava i prikazuje trenutni protok."),
@@ -142,8 +145,6 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("Providnost pozadine", CFG.transparency, "Nivo providnosti pozadine glavnog prozora i Mini OSD-a."),
 				("Maksimalna skala Video trake", CFG.video_max_mbps, "Gornja granica trake video protoka (25 Mbit/s za FHD, 45+ za 4K)."),
 				("Prikaži na Plavom dugmetu (Extensions)", CFG.show_in_extensions, "Omogućava brz poziv aplikacije iz Extensions menija."),
-				("Prikaz protoka pri promeni kanala", CFG.auto_show, "Automatski prikaz: Kompaktni, Srednji (tabela) ili Puni prikaz."),
-				("Trajanje automatskog prikaza", CFG.auto_duration, "Koliko dugo ostaje automatski prikaz nakon promene kanala."),
 				("Tema boja", CFG.theme, "Izaberite temu boja interfejsa (Cyan, Green, Amber, White)."),
 				("Veličina fonta (Srednji / Kompaktni)", CFG.font_scale, "Skaliranje fontova u kompaktnom i srednjem prikazu."),
 				("Ublažavanje skokova (Smoothing)", CFG.smoothing, "Pokretni prosek poslednja 3 uzorka za mirniji prikaz."),
@@ -152,9 +153,118 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("CSV logovanje merenja", CFG.csv_logging, "Upisuje uzorke u /tmp/bitratepro_log.csv."),
 				("Automatska provera ažuriranja", CFG.auto_update_check, "Jednom dnevno tiho proverava nove verzije na GitHub-u."),
 			]
+		elif CFG.ui_lang.value == "pl":
+			specs = [
+				('Pokaż bitrate przy zmianie kanału (Wł./Wył.)', CFG.auto_show, 'Włącz lub wyłącz automatyczne wyświetlanie przy zmianie kanału (Wyłączony / Kompaktowy / Średni / Pełny).'),
+				('Czas trwania automatycznego wyświetlania', CFG.auto_duration, 'Jak długo automatyczny podgląd zostaje po zmianie kanału.'),
+				('Język aplikacji', CFG.ui_lang, 'Wybierz język interfejsu użytkownika.'),
+				('Domyślny widok startowy', CFG.startup_mode, 'Otwórz pełny analizator, średnią tabelę lub kompaktowy widok dużych liczb przy uruchamianiu.'),
+				('Pozycja ekranu Mini OSD', CFG.osd_position, 'Róg ekranu używany, gdy aktywny jest tryb Compact Mini OSD.'),
+				('Interwał odświeżania', CFG.refresh_ms, "Jak często odświeżane są wartości i wskaźniki bitrate'u."),
+				('Jednostki wyświetlania przepływności', CFG.unit_mode, 'Pokaż automatycznie kbit/s + Mbit/s, tylko kbit/s lub tylko Mbit/s.'),
+				('Tryb silnika pomiarowego', CFG.calc_mode, 'Czysty ładunek ES (184/188 TS Demux) działa dokładnie na wszystkich dekoderach DVB.'),
+				('Przezroczystość okna', CFG.transparency, 'Dopasuj przezroczystość tła dla okien Panelu i Mini OSD.'),
+				('Maksymalna skala paska wideo', CFG.video_max_mbps, 'Maksymalny zakres wskaźnika przepływności wideo (25 Mbit/s FHD, 45+ 4K).'),
+				('Pokaż w menu rozszerzeń', CFG.show_in_extensions, 'Pokaż BitratePro w szybkim menu Rozszerzeń (niebieski przycisk).'),
+				('Motyw kolorystyczny', CFG.theme, 'Wybierz paletę kolorów interfejsu (Cyjan, Zielony, Bursztynowy, Biały).'),
+				('Skala czcionki (Średnia / Zwięzła)', CFG.font_scale, 'Dopasuj rozmiar tekstu w widokach Średnim i Kompaktowym.'),
+				('Wygładzanie (średnia z 3 próbek)', CFG.smoothing, 'Wygładź krótkie spadki VBR/bufora, używając średniej kroczącej z 3 próbek.'),
+				('Ostrzeżenie o niskim bitrate wideo', CFG.low_video_warn, 'Podświetl bitrate wideo na czerwono, gdy jest poniżej progu.'),
+				('Ostrzeżenie o niskim sygnale (SNR)', CFG.low_snr_warn, 'Podświetl SNR na czerwono, gdy jest poniżej progu.'),
+				('Logowanie pomiarów w CSV', CFG.csv_logging, 'Dodaj próbki do /tmp/bitratepro_log.csv.'),
+				('Automatyczne sprawdzanie aktualizacji', CFG.auto_update_check, 'Sprawdzaj codziennie w tle dostępność nowych wersji na GitHubie.'),
+			]
+		elif CFG.ui_lang.value == "de":
+			specs = [
+				('Bitrate beim Senderwechsel (Ein/Aus)', CFG.auto_show, 'Automatische Anzeige beim Senderwechsel ein- oder ausschalten (Aus / Kompakt / Mittel / Voll).'),
+				('Anzeigedauer beim Senderwechsel', CFG.auto_duration, 'Dauer der automatischen Einblendung einstellen.'),
+				('Anwendungssprache', CFG.ui_lang, 'Sprache der Benutzeroberfläche auswählen.'),
+				('Standardansicht beim Start', CFG.startup_mode, 'Vollansicht, mittlere Tabelle oder kompaktes Mini-OSD beim Start öffnen.'),
+				('Position des Mini-OSD', CFG.osd_position, 'Bildschirmecke für das Mini-OSD auswählen.'),
+				('Aktualisierungsintervall', CFG.refresh_ms, 'Intervall für die Aktualisierung der Bitratenwerte.'),
+				('Einheiten der Bitrate', CFG.unit_mode, 'Automatische Anzeige oder nur kbit/s bzw. Mbit/s.'),
+				('Messmethode', CFG.calc_mode, 'Messmethode für DVB- und Netzwerkstreams auswählen.'),
+				('Fenstertransparenz', CFG.transparency, 'Transparenz der Hauptansicht und des Mini-OSD anpassen.'),
+				('Maximalwert der Videoanzeige', CFG.video_max_mbps, 'Maximalwert der Videobitratenanzeige festlegen.'),
+				('Im Erweiterungsmenü anzeigen', CFG.show_in_extensions, 'BitratePro im Erweiterungsmenü anzeigen.'),
+				('Farbschema', CFG.theme, 'Farbschema der Benutzeroberfläche auswählen.'),
+				('Schriftgröße (Mittel / Kompakt)', CFG.font_scale, 'Schriftgröße der mittleren und kompakten Ansicht anpassen.'),
+				('Messwerte glätten (3 Werte)', CFG.smoothing, 'Gleitenden Durchschnitt aus drei Messwerten verwenden.'),
+				('Warnung bei niedriger Videobitrate', CFG.low_video_warn, 'Videobitrate unter dem Grenzwert rot markieren.'),
+				('Warnung bei schwachem Signal (SNR)', CFG.low_snr_warn, 'SNR unter dem Grenzwert rot markieren.'),
+				('CSV-Messprotokoll', CFG.csv_logging, 'Messwerte in /tmp/bitratepro_log.csv speichern.'),
+				('Automatisch nach Updates suchen', CFG.auto_update_check, 'Einmal täglich im Hintergrund nach neuen Versionen auf GitHub suchen.'),
+			]
+		elif CFG.ui_lang.value == 'es':
+			specs = [
+				('Mostrar bitrate al cambiar canal (Act./Desact.)', CFG.auto_show, 'Activa o desactiva la visualización automática al cambiar de canal.'),
+				('Duración de la visualización', CFG.auto_duration, 'Tiempo de visualización automática.'),
+				('Idioma de la aplicación', CFG.ui_lang, 'Selecciona el idioma de la interfaz.'),
+				('Vista inicial predeterminada', CFG.startup_mode, 'Selecciona la vista al iniciar.'),
+				('Posición del Mini OSD', CFG.osd_position, 'Elige la esquina de la pantalla.'),
+				('Intervalo de actualización', CFG.refresh_ms, 'Frecuencia de actualización del bitrate.'),
+				('Unidades de bitrate', CFG.unit_mode, 'Elige las unidades mostradas.'),
+				('Método de medición', CFG.calc_mode, 'Selecciona el método de medición.'),
+				('Transparencia de ventana', CFG.transparency, 'Ajusta la transparencia del fondo.'),
+				('Escala máxima de vídeo', CFG.video_max_mbps, 'Límite del indicador de bitrate de vídeo.'),
+				('Mostrar en extensiones', CFG.show_in_extensions, 'Muestra BitratePro en el menú de extensiones.'),
+				('Tema de colores', CFG.theme, 'Selecciona la paleta de colores.'),
+				('Tamaño de fuente', CFG.font_scale, 'Ajusta el tamaño de letra.'),
+				('Suavizado (media de 3 muestras)', CFG.smoothing, 'Suaviza las variaciones del bitrate.'),
+				('Alerta de bitrate de vídeo bajo', CFG.low_video_warn, 'Resalta en rojo por debajo del umbral.'),
+				('Alerta de señal baja (SNR)', CFG.low_snr_warn, 'Resalta SNR en rojo por debajo del umbral.'),
+				('Registro de mediciones CSV', CFG.csv_logging, 'Guarda muestras en /tmp/bitratepro_log.csv.'),
+				('Buscar actualizaciones automáticamente', CFG.auto_update_check, 'Comprueba GitHub una vez al día en segundo plano.'),
+			]
+
+		elif CFG.ui_lang.value == 'it':
+			specs = [
+				('Mostra bitrate al cambio canale (Att./Disatt.)', CFG.auto_show, 'Attiva o disattiva la visualizzazione automatica al cambio canale.'),
+				('Durata visualizzazione', CFG.auto_duration, 'Durata della visualizzazione automatica.'),
+				('Lingua applicazione', CFG.ui_lang, 'Seleziona la lingua dell’interfaccia.'),
+				('Vista iniziale predefinita', CFG.startup_mode, 'Seleziona la vista all’avvio.'),
+				('Posizione Mini OSD', CFG.osd_position, 'Scegli l’angolo dello schermo.'),
+				('Intervallo di aggiornamento', CFG.refresh_ms, 'Frequenza di aggiornamento del bitrate.'),
+				('Unità bitrate', CFG.unit_mode, 'Scegli le unità visualizzate.'),
+				('Metodo di misurazione', CFG.calc_mode, 'Seleziona il metodo di misurazione.'),
+				('Trasparenza finestra', CFG.transparency, 'Regola la trasparenza dello sfondo.'),
+				('Scala massima video', CFG.video_max_mbps, 'Limite dell’indicatore bitrate video.'),
+				('Mostra nelle estensioni', CFG.show_in_extensions, 'Mostra BitratePro nel menu estensioni.'),
+				('Tema colori', CFG.theme, 'Seleziona la palette colori.'),
+				('Dimensione carattere', CFG.font_scale, 'Regola la dimensione del testo.'),
+				('Smussamento (media di 3 campioni)', CFG.smoothing, 'Riduce le oscillazioni del bitrate.'),
+				('Avviso bitrate video basso', CFG.low_video_warn, 'Evidenzia in rosso sotto la soglia.'),
+				('Avviso segnale basso (SNR)', CFG.low_snr_warn, 'Evidenzia SNR in rosso sotto la soglia.'),
+				('Registro misurazioni CSV', CFG.csv_logging, 'Salva campioni in /tmp/bitratepro_log.csv.'),
+				('Controllo automatico aggiornamenti', CFG.auto_update_check, 'Controlla GitHub una volta al giorno in background.'),
+			]
+
+		elif CFG.ui_lang.value == 'tr':
+			specs = [
+				('Kanal değişiminde bit hızı (Açık/Kapalı)', CFG.auto_show, 'Kanal değişiminde otomatik gösterimi açıp kapatın.'),
+				('Otomatik gösterim süresi', CFG.auto_duration, 'Otomatik gösterimin süresini ayarlayın.'),
+				('Uygulama dili', CFG.ui_lang, 'Arayüz dilini seçin.'),
+				('Varsayılan başlangıç görünümü', CFG.startup_mode, 'Başlangıçta açılacak görünümü seçin.'),
+				('Mini OSD konumu', CFG.osd_position, 'Ekran köşesini seçin.'),
+				('Yenileme aralığı', CFG.refresh_ms, 'Bit hızı güncelleme sıklığı.'),
+				('Bit hızı birimleri', CFG.unit_mode, 'Görüntülenen birimleri seçin.'),
+				('Ölçüm yöntemi', CFG.calc_mode, 'Ölçüm yöntemini seçin.'),
+				('Pencere saydamlığı', CFG.transparency, 'Arka plan saydamlığını ayarlayın.'),
+				('Video göstergesi üst sınırı', CFG.video_max_mbps, 'Video bit hızı göstergesinin üst sınırı.'),
+				('Uzantılar menüsünde göster', CFG.show_in_extensions, 'BitratePro uygulamasını uzantılar menüsünde göster.'),
+				('Renk teması', CFG.theme, 'Arayüz renklerini seçin.'),
+				('Yazı tipi boyutu', CFG.font_scale, 'Metin boyutunu ayarlayın.'),
+				('Yumuşatma (3 örnek ortalaması)', CFG.smoothing, 'Bit hızı dalgalanmalarını yumuşatır.'),
+				('Düşük video bit hızı uyarısı', CFG.low_video_warn, 'Eşik altındaki değeri kırmızı göster.'),
+				('Düşük sinyal (SNR) uyarısı', CFG.low_snr_warn, 'Eşik altındaki SNR değerini kırmızı göster.'),
+				('CSV ölçüm günlüğü', CFG.csv_logging, 'Örnekleri /tmp/bitratepro_log.csv dosyasına kaydet.'),
+				('Otomatik güncelleme kontrolü', CFG.auto_update_check, 'GitHub sürümlerini günde bir kez arka planda denetle.'),
+			]
 		else:
 			specs = [
-				("Application Language", CFG.ui_lang, "Choose user interface language (Serbian or English)."),
+				("Show bitrate on channel change (On/Off)", CFG.auto_show, "Enable or disable automatic bitrate popup on channel zap (Off / Compact / Medium / Full)."),
+				("Auto-show duration", CFG.auto_duration, "How long the automatic overlay stays visible after zapping."),
+				("Application Language", CFG.ui_lang, "Choose user interface language (7 languages available)."),
 				("Default Startup View", CFG.startup_mode, "Open Full Analyzer, Medium table, or Compact big-number view on startup."),
 				("Mini OSD Screen Position", CFG.osd_position, "Screen corner used when Compact Mini OSD mode is active."),
 				("Refresh Interval", CFG.refresh_ms, "How frequently bitrate values and gauges are refreshed."),
@@ -163,8 +273,6 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("Window Transparency", CFG.transparency, "Adjust background opacity for Dashboard and Mini OSD windows."),
 				("Video Bar Max Scale", CFG.video_max_mbps, "Maximum range of the video bitrate gauge (25 Mbit/s FHD, 45+ 4K)."),
 				("Show in Extensions Menu", CFG.show_in_extensions, "Show BitratePro in quick Extensions menu (Blue button)."),
-				("Show bitrate on channel change", CFG.auto_show, "Automatically show bitrate on every zap: Compact, Medium, or Full view."),
-				("Auto-show duration", CFG.auto_duration, "How long the automatic overlay stays visible after zapping."),
 				("Color theme", CFG.theme, "Select interface color palette (Cyan, Green, Amber, White)."),
 				("Font scale (Medium / Compact)", CFG.font_scale, "Adjust text size in Medium and Compact views."),
 				("Sample smoothing (3-sample avg)", CFG.smoothing, "Smooth brief VBR/buffer drops using a 3-sample moving average."),
@@ -173,6 +281,7 @@ class BitrateProSetup(ConfigListScreen, Screen):
 				("CSV measurement logging", CFG.csv_logging, "Append samples to /tmp/bitratepro_log.csv."),
 				("Auto-check for updates", CFG.auto_update_check, "Silently check GitHub once per day for new releases."),
 			]
+		localize_config_choices()
 		self._entries = [getConfigListEntry(lbl, item, desc) for lbl, item, desc in specs]
 		self["config"].list = self._entries
 		self["config"].setList(self._entries)
@@ -324,7 +433,7 @@ class BitrateProScreen(Screen):
 		self["video_bar"] = ProgressBar()
 		if not (is_float and self._state["overlay"]):
 			self["key_red"] = Label(tr("exit"))
-			self["key_green"] = Label("Reset" if mode == "compact" else tr("reset"))
+			self["key_green"] = Label(tr("reset"))
 			self["key_yellow"] = Label(yellow_lbl)
 			self["key_blue"] = Label(tr("settings"))
 		if mode == "compact":
@@ -332,7 +441,7 @@ class BitrateProScreen(Screen):
 			self["mini_v_val"] = Label("---")
 			self["mini_a_lbl"] = Label("Audio")
 			self["mini_a_val"] = Label("---")
-			self["mini_t_lbl"] = Label("Ukupno" if CFG.ui_lang.value == "sr" else "Total")
+			self["mini_t_lbl"] = Label("Ukupno" if CFG.ui_lang.value == "sr" else ("Łącznie" if CFG.ui_lang.value == "pl" else "Total"))
 			self["mini_t_val"] = Label("---")
 			return
 		if mode == "medium":
@@ -432,7 +541,7 @@ class BitrateProScreen(Screen):
 			self.openMainMenu()
 
 	def _stop_calculators(self):
-		for key in ("video_calc", "audio_calc", "multi_calc"):
+		for key in ("video_calc", "audio_calc", "multi_calc", "extra_ts_calc"):
 			calc = self._state.get(key)
 			if calc is not None:
 				if hasattr(calc, "stop"):
@@ -445,6 +554,7 @@ class BitrateProScreen(Screen):
 			self._timers["active"] = False
 		self._timers["rx"] = None
 		self._timers["ts"] = None
+		self._state["extra_key"] = ()
 
 	def _cleanup(self):
 		self._stop_calculators()
@@ -633,6 +743,19 @@ class BitrateProScreen(Screen):
 		self.session.open(MessageBox, msg, MessageBox.TYPE_INFO, timeout=4)
 
 	def _show_about(self):
+		if CFG.ui_lang.value == "pl":
+			msg = (
+				f"BitratePro v{__version__} • {__author__}\n"
+				"----------------------------------------\n"
+				"Analizator przepływności DVB i IPTV w czasie rzeczywistym\n"
+				"• Wideo / audio / łącznie: aktualna, min., maks., średnia\n"
+				"• Awaryjny pomiar wielu PID (DMX_ADD_PID)\n"
+				"• Ścieżki audio, diagnostyka, CSV i motywy\n"
+				"• Widok pełny, średni i Mini OSD\n"
+				"• GitHub: github.com/andrejicd/BitratePro"
+			)
+			self.session.open(MessageBox, msg, MessageBox.TYPE_INFO)
+			return
 		msg = (
 			f"BitratePro v{__version__} by {__author__}\n"
 			"----------------------------------------\n"
@@ -659,6 +782,17 @@ class BitrateProScreen(Screen):
 			f"{tr('peak')}: {format_rate(self._stats['peak_total'])}  |  {tr('data')}: {mb:.2f} MB  |  {tr('time')}: {dur}\n"
 			f"Ref: {self._meta['ref']}"
 		)
+		if CFG.ui_lang.value == "pl":
+			msg = (
+				f"{self._meta['name']}  ({self._meta['provider']})\n"
+				f"Format: {self._meta['res_codec']}\n"
+				f"{self._meta['pids']}\n"
+				f"Status: {self._meta['ca']}  |  Silnik: {self._state['engine']}\n\n"
+				f"Wideo: {format_rate(vstat.cur)} (Min: {vstat.min_val if vstat.min_val is not None else '-'} / Maks: {vstat.max_val if vstat.max_val is not None else '-'} / Śr.: {vstat.avg if vstat.avg is not None else '-'})\n"
+				f"Audio: {format_rate(astat.cur)} (Min: {astat.min_val if astat.min_val is not None else '-'} / Maks: {astat.max_val if astat.max_val is not None else '-'} / Śr.: {astat.avg if astat.avg is not None else '-'})\n"
+				f"{tr('peak')}: {format_rate(self._stats['peak_total'])}  |  {tr('data')}: {mb:.2f} MB  |  {tr('time')}: {dur}\n"
+				f"Identyfikator: {self._meta['ref']}"
+			)
 		self.session.open(MessageBox, msg, MessageBox.TYPE_INFO)
 
 	def exportReport(self):
@@ -680,6 +814,22 @@ class BitrateProScreen(Screen):
 			f"Audio Cur/Min/Max/Avg (kbit/s): {astat.cur} / {astat.min_val} / {astat.max_val} / {astat.avg}\n"
 			f"Peak Total Bitrate            : {format_rate(self._stats['peak_total'])}\n"
 		)
+		if CFG.ui_lang.value == "pl":
+			report = (
+				f"=== Raport BitratePro v{__version__} • {__author__} ===\n"
+				f"Data i czas : {strftime('%Y-%m-%d %H:%M:%S')}\n"
+				f"Kanał       : {self._meta['name']} ({self._meta['provider']})\n"
+				f"Identyfikator: {self._meta['ref']}\n"
+				f"Format      : {self._meta['res_codec']}\n"
+				f"PID         : {self._meta['pids']}\n"
+				f"Dostęp      : {self._meta['ca']}\n"
+				f"Silnik       : {self._state['engine']}\n"
+				f"Czas pomiaru : {dur} ({mb:.2f} MB danych)\n"
+				"----------------------------------------------\n"
+				f"Wideo akt./min./maks./śr. (kbit/s): {vstat.cur} / {vstat.min_val} / {vstat.max_val} / {vstat.avg}\n"
+				f"Audio akt./min./maks./śr. (kbit/s): {astat.cur} / {astat.min_val} / {astat.max_val} / {astat.avg}\n"
+				f"Szczytowa łączna przepływność: {format_rate(self._stats['peak_total'])}\n"
+			)
 		try:
 			with open("/tmp/bitratepro_report.txt", "w", encoding="utf-8") as rep_file:
 				rep_file.write(report)
@@ -734,6 +884,51 @@ class BitrateProScreen(Screen):
 		return "  •  ".join(parts)
 
 	@staticmethod
+	def _get_extra_ts_pids(service, s_info, vpid):
+		pcr = s_info.getInfo(iServiceInformation.sPCRPID) if (s_info and hasattr(iServiceInformation, "sPCRPID")) else -1
+		txt = s_info.getInfo(iServiceInformation.sTXTPID) if (s_info and hasattr(iServiceInformation, "sTXTPID")) else -1
+		sub_pids = []
+		try:
+			sub = service.subtitle() if (service and hasattr(service, "subtitle")) else None
+			slist = sub.getSubtitleList() if (sub and hasattr(sub, "getSubtitleList")) else []
+			for item in slist or []:
+				if isinstance(item, (list, tuple)) and len(item) >= 2:
+					sp = int(item[1])
+					if 0 < sp < MAX_VALID_PID and sp not in sub_pids:
+						sub_pids.append(sp)
+		except (AttributeError, RuntimeError, TypeError, ValueError):
+			pass
+		return pcr, txt, sub_pids
+
+	def _format_ts_panel(self, pids, extra, rates=None):
+		vp = f"{pids[0]} (0x{pids[0]:04X})" if 0 < pids[0] < MAX_VALID_PID else "N/A"
+		ap = f"{pids[1]} (0x{pids[1]:04X})" if 0 < pids[1] < MAX_VALID_PID else "N/A"
+		lines = [f"VPID: {vp}", f"APID: {ap}"]
+		pcr, txt, subs = extra
+		rates = rates or {}
+		if 0 < pcr < MAX_VALID_PID:
+			if pcr == pids[0]:
+				lines.append(f"PCR: {pcr} (shared)")
+			else:
+				r = rates.get(pcr)
+				lines.append(f"PCR: {pcr}" + (f"  •  {r} kbit/s" if r is not None else ""))
+		if 0 < txt < MAX_VALID_PID:
+			r = rates.get(txt)
+			lines.append(f"TTX: {txt}" + (f"  •  {r} kbit/s" if r is not None else ""))
+		if len(subs) <= 4:
+			for idx, sp in enumerate(subs):
+				r = rates.get(sp)
+				lines.append(f"SUB{idx + 1}: {sp}" + (f"  •  {r} kbit/s" if r is not None else ""))
+		else:
+			items = []
+			for idx, sp in enumerate(subs):
+				r = rates.get(sp)
+				items.append(f"S{idx + 1}:{sp}({r}k)" if r is not None else f"S{idx + 1}:{sp}")
+			for i in range(0, len(items), 2):
+				lines.append("  •  ".join(items[i:i + 2]))
+		return "\n".join(lines)
+
+	@staticmethod
 	def _format_ca_and_pids(s_info, pids):
 		vp = f"{pids[0]} (0x{pids[0]:04X})" if 0 < pids[0] < MAX_VALID_PID else "N/A"
 		ap = f"{pids[1]} (0x{pids[1]:04X})" if 0 < pids[1] < MAX_VALID_PID else "N/A"
@@ -761,12 +956,15 @@ class BitrateProScreen(Screen):
 		else:
 			orb = "IPTV" if is_url else format_orbital(dvbnamespace)
 		spec = self._format_video_audio_spec(service, s_info)
-		pids_txt, ca_txt = self._format_ca_and_pids(s_info, pids)
+		_, ca_txt = self._format_ca_and_pids(s_info, pids)
+		extra = self._get_extra_ts_pids(service, s_info, pids[0])
+		self._state["extra_pids"] = (pids, extra)
+		pids_txt = self._format_ts_panel(pids, extra, self._state.get("extra_rates"))
 		self._meta.update(
 			{
-				"name": s_info.getName() if s_info else "Unknown",
+				"name": s_info.getName() if s_info else ("Nieznany" if CFG.ui_lang.value == "pl" else "Unknown"),
 				"provider": f"{orb}  •  {prov}" if prov else orb,
-				"res_codec": spec or ("IPTV Stream" if is_url else "DVB Stream"),
+				"res_codec": spec or (("Strumień IPTV" if is_url else "Strumień DVB") if CFG.ui_lang.value == "pl" else ("IPTV Stream" if is_url else "DVB Stream")),
 				"pids": pids_txt,
 				"ca": ca_txt,
 				"ref": ref.toString(),
@@ -866,6 +1064,8 @@ class BitrateProScreen(Screen):
 		self._collect_metadata(ref, service, s_info, pids, dvb_ids[0], is_url and not is_relay)
 		new_key = (ref.toString(), pids, CFG.refresh_ms.value, CFG.calc_mode.value)
 		if not force_reset and new_key == self._state["stream_key"]:
+			if not is_iptv and self._state["view_mode"] == "dashboard" and not self._state["overlay"]:
+				self._ensure_extra_ts_calc(pids)
 			self._apply_metadata_to_widgets()
 			self._refresh_labels()
 			return
@@ -880,6 +1080,9 @@ class BitrateProScreen(Screen):
 		vcalc = None if is_iptv else self._spawn_pid_calc(pids[0], dvb_ids, VIDEO_BUFFER_SIZE, self.getVideoBitrateData)
 		acalc = None if is_iptv else self._spawn_pid_calc(pids[1], dvb_ids, AUDIO_BUFFER_SIZE, self.getAudioBitrateData)
 		self._state["video_calc"], self._state["audio_calc"] = vcalc, acalc
+		self._state["extra_rates"] = {}
+		if not is_iptv and self._state["view_mode"] == "dashboard" and not self._state["overlay"]:
+			self._ensure_extra_ts_calc(pids)
 		if is_iptv or (vcalc is None and acalc is None):
 			self._start_net_monitor()
 
@@ -995,11 +1198,11 @@ class BitrateProScreen(Screen):
 		self[f"{pref}_avg"].setText(str(stat.avg) if stat.avg is not None else "-")
 
 	def _refresh_medium_labels(self, pstat, astat, total_kbps, is_net):
-		self._set_medium_row("mv", "Strim" if is_net else "Video", pstat, "---")
+		self._set_medium_row("mv", ("Strumień" if CFG.ui_lang.value == "pl" else "Strim") if is_net else "Video", pstat, "---")
 		self._set_medium_row("ma", "Audio", astat, "N/A")
 		dur = format_duration(monotonic() - self._stats["start_ts"])
 		tot_txt = format_rate(total_kbps) if total_kbps is not None else "---"
-		lbl = "Ukupno" if CFG.ui_lang.value == "sr" else "Total"
+		lbl = "Ukupno" if CFG.ui_lang.value == "sr" else ("Łącznie" if CFG.ui_lang.value == "pl" else "Total")
 		tot_short = f"{total_kbps} kbit/s ({total_kbps / 1000.0:.2f} M)" if total_kbps is not None else "---"
 		self["total_live"].setText(f"{lbl}: {tot_short}  •  {dur}")
 		v_warn = int(CFG.low_video_warn.value or 0)
@@ -1008,7 +1211,7 @@ class BitrateProScreen(Screen):
 		self._update_medium_sparkline()
 
 	def _refresh_mini_labels(self, pstat, astat, total_kbps, is_net):
-		self["mini_v_lbl"].setText("Strim" if is_net else "Video")
+		self["mini_v_lbl"].setText(("Strumień" if CFG.ui_lang.value == "pl" else "Strim") if is_net else "Video")
 		self["mini_v_val"].setText(format_rate(pstat.cur, short=True) if pstat.cur is not None else "---")
 		self["mini_a_val"].setText(format_rate(astat.cur, short=True) if astat.cur is not None else "N/A")
 		tot_txt = f"{total_kbps / 1000.0:.2f} Mbit/s" if total_kbps is not None else "---"
@@ -1085,6 +1288,42 @@ class BitrateProScreen(Screen):
 		else:
 			mcalc.stop()
 
+	def _ensure_extra_ts_calc(self, pids):
+		pcr, txt, subs = self._state.get("extra_pids", (pids, (-1, -1, [])))[1]
+		ex_list = []
+		if 0 < pcr < MAX_VALID_PID and pcr != pids[0]:
+			ex_list.append(pcr)
+		if 0 < txt < MAX_VALID_PID and txt not in ex_list:
+			ex_list.append(txt)
+		for sp in subs:
+			if 0 < sp < MAX_VALID_PID and sp not in ex_list:
+				ex_list.append(sp)
+		ex_key = tuple(ex_list)
+		if not ex_list or ex_key == self._state.get("extra_key"):
+			return
+		old_calc = self._state.get("extra_ts_calc")
+		if old_calc is not None:
+			old_calc.stop()
+			self._state["extra_ts_calc"] = None
+		self._state["extra_key"] = ex_key
+		ex_calc = PyMultiPidCalculator(ex_list, int(CFG.refresh_ms.value), 262144, payload_only=True)
+		if ex_calc.active:
+			ex_calc.callback.append(self._on_extra_ts_data)
+			self._state["extra_ts_calc"] = ex_calc
+		else:
+			ex_calc.stop()
+
+	def _on_extra_ts_data(self, rates, status):
+		if not status or not isinstance(rates, dict):
+			return
+		if self._state["view_mode"] != "dashboard":
+			return
+		self._state["extra_rates"] = rates
+		ep = self._state.get("extra_pids")
+		if ep:
+			self._meta["pids"] = self._format_ts_panel(ep[0], ep[1], rates)
+			self["ch_pids"].setText(self._meta["pids"])
+
 	def _on_multi_pid_data(self, rates, status):
 		if not status or not isinstance(rates, dict):
 			return
@@ -1150,7 +1389,7 @@ def Plugins(**kwargs):
 		PluginDescriptor(where=PluginDescriptor.WHERE_SESSIONSTART, fnc=autostart),
 		PluginDescriptor(
 			name="BitratePro",
-			description="Analizator video, audio i mrežnog protoka sa menijem i podešavanjima",
+			description="Analizator przepływności wideo, audio i IPTV" if CFG.ui_lang.value == "pl" else "Analizator video, audio i mrežnog protoka sa menijem i podešavanjima",
 			where=where_list,
 			icon="plugin.png",
 			fnc=main,

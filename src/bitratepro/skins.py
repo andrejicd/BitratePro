@@ -68,20 +68,20 @@ def build_dashboard_skin(desktop_w, transparency="semi"):
 			<widget name="top_hint" position="1030,18" size="416,38" font="Regular;21" foregroundColor="#00a8b8cc" backgroundColor="{bg_hdr}" transparent="1" halign="right" valign="center" zPosition="2" />
 
 			<eLabel position="30,96" size="520,646" backgroundColor="{bg_card}" zPosition="0" />
-			<widget name="picon" position="180,116" size="220,132" alphatest="blend" scale="1" transparent="1" zPosition="2" />
-			<widget name="ch_name" position="50,262" size="480,42" font="Regular;30" foregroundColor="#00ffffff" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
-			<widget name="ch_provider" position="50,308" size="480,32" font="Regular;22" foregroundColor="#0000d4ff" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
-			<eLabel position="54,352" size="472,2" backgroundColor="#002b394d" zPosition="1" />
+			<widget name="picon" position="205,104" size="170,94" alphatest="blend" scale="1" transparent="1" zPosition="2" />
+			<widget name="ch_name" position="50,202" size="480,34" font="Regular;26" foregroundColor="#00ffffff" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
+			<widget name="ch_provider" position="50,236" size="480,24" font="Regular;18" foregroundColor="#0000d4ff" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
+			<eLabel position="54,264" size="472,2" backgroundColor="#002b394d" zPosition="1" />
 
-			<widget name="stream_info" position="54,368" size="472,36" font="Regular;24" foregroundColor="#00ffd166" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
-			<widget name="ch_pids" position="54,412" size="472,68" font="Regular;21" foregroundColor="#00c8d4e3" backgroundColor="{bg_card}" transparent="1" halign="center" valign="top" zPosition="2" />
-			<eLabel position="54,492" size="472,2" backgroundColor="#002b394d" zPosition="1" />
+			<widget name="stream_info" position="54,270" size="472,28" font="Regular;20" foregroundColor="#00ffd166" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" noWrap="1" zPosition="2" />
+			<widget name="ch_pids" position="48,302" size="484,258" font="Regular;18" foregroundColor="#00c8d4e3" backgroundColor="{bg_card}" transparent="1" halign="center" valign="top" zPosition="2" />
+			<eLabel position="54,564" size="472,2" backgroundColor="#002b394d" zPosition="1" />
 
-			<widget name="snr_label" position="54,512" size="472,32" font="Regular;22" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
-			<widget name="snr_bar" position="54,550" size="472,18" backgroundColor="#00263244" foregroundColor="#002ecc71" borderWidth="1" borderColor="#003a4c66" zPosition="2" />
-			<widget name="agc_label" position="54,586" size="472,32" font="Regular;22" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
-			<widget name="agc_bar" position="54,624" size="472,18" backgroundColor="#00263244" foregroundColor="#003498db" borderWidth="1" borderColor="#003a4c66" zPosition="2" />
-			<widget name="ca_badge" position="54,668" size="472,48" font="Regular;22" foregroundColor="#0080ed99" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" zPosition="2" />
+			<widget name="snr_label" position="54,572" size="472,24" font="Regular;19" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
+			<widget name="snr_bar" position="54,598" size="472,12" backgroundColor="#00263244" foregroundColor="#002ecc71" borderWidth="1" borderColor="#003a4c66" zPosition="2" />
+			<widget name="agc_label" position="54,618" size="472,24" font="Regular;19" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
+			<widget name="agc_bar" position="54,644" size="472,12" backgroundColor="#00263244" foregroundColor="#003498db" borderWidth="1" borderColor="#003a4c66" zPosition="2" />
+			<widget name="ca_badge" position="54,668" size="472,54" font="Regular;20" foregroundColor="#0080ed99" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" zPosition="2" />
 
 			<eLabel position="574,96" size="876,204" backgroundColor="{bg_card}" zPosition="0" />
 			<eLabel position="574,96" size="6,204" backgroundColor="#0000d4ff" zPosition="1" />
@@ -145,16 +145,16 @@ def build_dashboard_skin(desktop_w, transparency="semi"):
 			<widget name="top_hint" position="750,12" size="288,28" font="Regular;16" foregroundColor="#00a8b8cc" backgroundColor="{bg_hdr}" transparent="1" halign="right" valign="center" zPosition="2" />
 
 			<eLabel position="20,68" size="370,478" backgroundColor="{bg_card}" zPosition="0" />
-			<widget name="picon" position="115,80" size="180,108" alphatest="blend" scale="1" transparent="1" zPosition="2" />
-			<widget name="ch_name" position="32,196" size="346,30" font="Regular;21" foregroundColor="#00ffffff" backgroundColor="{bg_card}" transparent="1" halign="center" noWrap="1" zPosition="2" />
-			<widget name="ch_provider" position="32,230" size="346,24" font="Regular;16" foregroundColor="#0000d4ff" backgroundColor="{bg_card}" transparent="1" halign="center" noWrap="1" zPosition="2" />
-			<widget name="stream_info" position="32,262" size="346,26" font="Regular;17" foregroundColor="#00ffd166" backgroundColor="{bg_card}" transparent="1" halign="center" noWrap="1" zPosition="2" />
-			<widget name="ch_pids" position="32,294" size="346,54" font="Regular;15" foregroundColor="#00c8d4e3" backgroundColor="{bg_card}" transparent="1" halign="center" zPosition="2" />
-			<widget name="snr_label" position="36,360" size="338,24" font="Regular;16" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
-			<widget name="snr_bar" position="36,388" size="338,14" backgroundColor="#00263244" foregroundColor="#002ecc71" zPosition="2" />
-			<widget name="agc_label" position="36,414" size="338,24" font="Regular;16" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
-			<widget name="agc_bar" position="36,442" size="338,14" backgroundColor="#00263244" foregroundColor="#003498db" zPosition="2" />
-			<widget name="ca_badge" position="36,476" size="338,44" font="Regular;16" foregroundColor="#0080ed99" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" zPosition="2" />
+			<widget name="picon" position="140,72" size="130,72" alphatest="blend" scale="1" transparent="1" zPosition="2" />
+			<widget name="ch_name" position="32,148" size="346,24" font="Regular;19" foregroundColor="#00ffffff" backgroundColor="{bg_card}" transparent="1" halign="center" noWrap="1" zPosition="2" />
+			<widget name="ch_provider" position="32,172" size="346,18" font="Regular;14" foregroundColor="#0000d4ff" backgroundColor="{bg_card}" transparent="1" halign="center" noWrap="1" zPosition="2" />
+			<widget name="stream_info" position="32,192" size="346,20" font="Regular;15" foregroundColor="#00ffd166" backgroundColor="{bg_card}" transparent="1" halign="center" noWrap="1" zPosition="2" />
+			<widget name="ch_pids" position="28,216" size="354,190" font="Regular;13" foregroundColor="#00c8d4e3" backgroundColor="{bg_card}" transparent="1" halign="center" valign="top" zPosition="2" />
+			<widget name="snr_label" position="36,412" size="338,18" font="Regular;14" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
+			<widget name="snr_bar" position="36,432" size="338,10" backgroundColor="#00263244" foregroundColor="#002ecc71" zPosition="2" />
+			<widget name="agc_label" position="36,448" size="338,18" font="Regular;14" foregroundColor="#00e0e8f0" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
+			<widget name="agc_bar" position="36,468" size="338,10" backgroundColor="#00263244" foregroundColor="#003498db" zPosition="2" />
+			<widget name="ca_badge" position="36,488" size="338,44" font="Regular;14" foregroundColor="#0080ed99" backgroundColor="{bg_card}" transparent="1" halign="center" valign="center" zPosition="2" />
 
 			<eLabel position="408,68" size="632,150" backgroundColor="{bg_card}" zPosition="0" />
 			<widget name="video_caption" position="426,78" size="210,28" font="Regular;19" foregroundColor="#0000d4ff" backgroundColor="{bg_card}" transparent="1" zPosition="2" />
@@ -226,14 +226,14 @@ def _mini_metrics(desktop_w, desktop_h, position, overlay=False, custom_pos=None
 	def py(val):
 		return int(round(val * sy))
 
-	win_w = px(440)
-	win_h = py(174 if overlay else 218)
+	win_w = px(340)
+	win_h = py(136 if overlay else 172)
 	mx = px(96 if overlay else 42)
 	top_y = py(192 if overlay else 42)
 	bot_y = max(10, desktop_h - win_h - py(300 if overlay else 42))
-	pad = px(20)
+	pad = px(14)
 	in_w = win_w - 2 * pad
-	gap = px(8)
+	gap = px(6)
 	btn_w = (in_w - 3 * gap) // 4
 	def_x = mx if "left" in position else max(10, desktop_w - win_w - mx)
 	def_y = top_y if "top" in position else bot_y
@@ -245,29 +245,29 @@ def _mini_metrics(desktop_w, desktop_h, position, overlay=False, custom_pos=None
 		"win_h": win_h,
 		"pad": pad,
 		"in_w": in_w,
-		"lbl_w": px(120),
-		"val_x": pad + px(120),
-		"val_w": in_w - px(120),
-		"f_v_lbl": max(16, py(26 * fs)),
-		"f_v_val": max(22, py(38 * fs)),
-		"f_a_lbl": max(15, py(24 * fs)),
-		"f_a_val": max(20, py(34 * fs)),
-		"f_tot": max(14, py(22 * fs)),
-		"f_btn": max(12, py(16)),
-		"y_v": py(14),
-		"h_v": py(46),
-		"y_v_lbl": py(22),
-		"y_bar": py(66),
-		"bar_h": max(4, py(6)),
-		"y_a": py(80),
-		"h_a": py(42),
-		"y_a_lbl": py(86),
-		"y_t": py(128),
-		"h_t": py(32),
-		"y_sep": py(172),
-		"y_btn_line": py(178),
-		"y_btn": py(184),
-		"h_btn": py(28),
+		"lbl_w": px(96),
+		"val_x": pad + px(96),
+		"val_w": in_w - px(96),
+		"f_v_lbl": max(14, py(20 * fs)),
+		"f_v_val": max(19, py(29 * fs)),
+		"f_a_lbl": max(13, py(18 * fs)),
+		"f_a_val": max(17, py(26 * fs)),
+		"f_tot": max(13, py(18 * fs)),
+		"f_btn": max(11, py(14)),
+		"y_v": py(10),
+		"h_v": py(36),
+		"y_v_lbl": py(16),
+		"y_bar": py(50),
+		"bar_h": max(4, py(5)),
+		"y_a": py(62),
+		"h_a": py(32),
+		"y_a_lbl": py(66),
+		"y_t": py(98),
+		"h_t": py(26),
+		"y_sep": py(132),
+		"y_btn_line": py(137),
+		"y_btn": py(142),
+		"h_btn": py(24),
 		"btn_w": btn_w,
 		"b2": pad + btn_w + gap,
 		"b3": pad + 2 * (btn_w + gap),
