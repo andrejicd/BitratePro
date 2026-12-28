@@ -513,7 +513,7 @@ def is_stream_relay_path(path):
 	if not path:
 		return False
 	low = path.lower()
-	return ("://127.0.0.1" in low) or ("://localhost" in low) or ("://[::1]" in low)
+	return any(tok in low for tok in ("://127.0.0.1", "://localhost", "://[::1]", "://0.0.0.0", ":17999/"))
 
 
 def extract_relay_namespace(path):

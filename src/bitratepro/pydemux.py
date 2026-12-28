@@ -5,10 +5,9 @@ from os import O_NONBLOCK, O_RDONLY, close as os_close, open as os_open
 from os.path import exists
 import select
 import struct
-import subprocess
 import threading
 from time import monotonic
-from enigma import eTimer
+from enigma import eConsoleAppContainer, eTimer
 
 try:
 	import fcntl
@@ -78,6 +77,28 @@ def _mode_name(out_mode):
 	return f"MODE_{out_mode}"
 
 
+def _bind_signal(sig, fn):
+	if hasattr(sig, "append"):
+		sig.append(fn)
+		return None
+	if hasattr(sig, "get"):
+		sig.get().append(fn)
+		return None
+	if hasattr(sig, "connect"):
+		return sig.connect(fn)
+	return None
+
+
+def _unbind_signal(sig, fn):
+	try:
+		if hasattr(sig, "remove") and fn in sig:
+			sig.remove(fn)
+		elif hasattr(sig, "get") and fn in sig.get():
+			sig.get().remove(fn)
+	except (ValueError, TypeError):
+		pass
+
+
 class PyBitrateCalculator:
 	def __init__(self, pid, dvbnamespace, tsid, onid, refreshinterval, buffer_size, payload_only=True):
 		self.callback = []
@@ -101,8 +122,9 @@ class PyBitrateCalculator:
 			"last_error": "",
 		}
 		self._rt = {"fd": -1, "bytes": 0, "ts": monotonic(), "thread": None, "stop_ev": threading.Event()}
-		self._proc = None
-		self._pending = None
+		self._con = None
+		self._con_conns = []
+		self._line_buf = ""
 		self._timer = {"obj": eTimer(), "conn": None}
 
 		if not (0 <= pid < 0x1FFF or pid == 0x2000):
@@ -111,7 +133,6 @@ class PyBitrateCalculator:
 
 		if self._try_start_native():
 			self.active = True
-			self._bind_and_start_timer()
 			return
 
 		if fcntl is None:
@@ -127,50 +148,73 @@ class PyBitrateCalculator:
 		if not helper:
 			return False
 		try:
-			cmd = [
-				helper,
-				"single",
-				str(self._cfg["pid"]),
-				str(self._cfg["interval"]),
-				str(self._cfg["buf_size"]),
-				"1" if self._cfg["payload_only"] else "0",
+			con = eConsoleAppContainer()
+			self._con = con
+			self._line_buf = ""
+			self._con_conns = [
+				_bind_signal(con.dataAvail, self._on_console_data),
+				_bind_signal(con.appClosed, self._on_console_closed),
 			]
-			proc = subprocess.Popen(
-				cmd,
-				stdout=subprocess.PIPE,
-				stderr=subprocess.DEVNULL,
-				text=True,
-				bufsize=1,
-			)
-			self._proc = proc
 			self._cfg["last_mode"] = "NATIVE"
 			self._cfg["last_buf"] = self._cfg["buf_size"]
-			worker = threading.Thread(target=self._native_reader, args=(proc,), daemon=True)
-			self._rt["thread"] = worker
-			worker.start()
+			pay_flag = 1 if self._cfg["payload_only"] else 0
+			cmd = f"{helper} single {self._cfg['pid']} {self._cfg['interval']} {self._cfg['buf_size']} {pay_flag}"
+			ret = con.execute(cmd)
+			if ret != 0:
+				self._close_console()
+				return False
 			return True
-		except OSError as exc:
+		except Exception as exc:
 			self._cfg["last_error"] = str(exc)
-			self._proc = None
+			self._close_console()
 			return False
 
-	def _native_reader(self, proc):
-		try:
-			for line in proc.stdout:
-				parts = line.strip().split()
-				if not parts:
-					continue
-				if parts[0] == "RATE" and len(parts) >= 4:
+	def _on_console_data(self, data):
+		if not self.active:
+			return
+		if isinstance(data, bytes):
+			data = data.decode("utf-8", "ignore")
+		self._line_buf += data
+		while "\n" in self._line_buf:
+			line, self._line_buf = self._line_buf.split("\n", 1)
+			parts = line.strip().split()
+			if not parts:
+				continue
+			if parts[0] == "RATE" and len(parts) >= 4:
+				try:
 					kbps = int(parts[1])
-					self._cfg["last_dev"] = parts[2]
-					self._cfg["last_mode"] = parts[3]
-					self._cfg["got_data"] = self._cfg["got_data"] or kbps > 0
-					self._pending = kbps
-				elif parts[0] == "ERR":
-					self._cfg["last_error"] = " ".join(parts[1:])
-					break
-		except (OSError, ValueError):
-			pass
+				except ValueError:
+					continue
+				self._cfg["last_dev"] = parts[2]
+				self._cfg["last_mode"] = parts[3]
+				self._cfg["got_data"] = self._cfg["got_data"] or kbps > 0
+				for cb in list(self.callback):
+					cb(kbps, 1)
+			elif parts[0] == "ERR":
+				self._cfg["last_error"] = " ".join(parts[1:])
+
+	def _on_console_closed(self, retval):
+		pass
+
+	def _close_console(self):
+		con = self._con
+		self._con = None
+		if con is not None:
+			try:
+				_unbind_signal(con.dataAvail, self._on_console_data)
+				_unbind_signal(con.appClosed, self._on_console_closed)
+			except Exception:
+				pass
+			try:
+				con.sendCtrlC()
+			except Exception:
+				pass
+			try:
+				con.kill()
+			except Exception:
+				pass
+		self._con_conns = []
+		self._line_buf = ""
 
 	def get_diag(self):
 		return {
@@ -279,17 +323,7 @@ class PyBitrateCalculator:
 
 	def _close_demux(self):
 		self._rt["stop_ev"].set()
-		proc = self._proc
-		self._proc = None
-		if proc is not None:
-			try:
-				proc.terminate()
-				proc.wait(timeout=0.3)
-			except (OSError, subprocess.TimeoutExpired):
-				try:
-					proc.kill()
-				except OSError:
-					pass
+		self._close_console()
 		fd = self._rt["fd"]
 		self._rt["fd"] = -1
 		if fd >= 0:
@@ -314,20 +348,11 @@ class PyBitrateCalculator:
 			timer.callback.append(self._on_timeout)
 		elif hasattr(timer, "timeout"):
 			self._timer["conn"] = timer.timeout.connect(self._on_timeout)
-		poll_ms = 150 if self._proc is not None else self._cfg["interval"]
-		timer.start(poll_ms, False)
+		timer.start(self._cfg["interval"], False)
 
 	def _on_timeout(self):
 		if not self.active:
 			return
-		if self._proc is not None:
-			val = self._pending
-			self._pending = None
-			if val is not None:
-				for cb in list(self.callback):
-					cb(val, 1)
-			return
-
 		now = monotonic()
 		elapsed = now - self._rt["ts"]
 		byte_count = self._rt["bytes"]
@@ -366,7 +391,7 @@ class PyBitrateCalculator:
 
 
 class PyMultiPidCalculator:
-	"""Single-FD TS demux reader using DMX_ADD_PID (native C helper with Python fallback)."""
+	"""Single-FD TS demux reader using DMX_ADD_PID (native C helper via eConsoleAppContainer with Python fallback)."""
 
 	def __init__(self, pids, refreshinterval=1000, buffer_size=524288, payload_only=True):
 		self.callback = []
@@ -388,8 +413,9 @@ class PyMultiPidCalculator:
 		self._counts = {p: 0 for p in clean_pids}
 		self._ts = monotonic()
 		self._fd = -1
-		self._proc = None
-		self._pending = None
+		self._con = None
+		self._con_conns = []
+		self._line_buf = ""
 		self._stop_ev = threading.Event()
 		self._thread = None
 		self._timer = {"obj": eTimer(), "conn": None}
@@ -399,66 +425,96 @@ class PyMultiPidCalculator:
 			self._diag["error"] = "no pids"
 			return
 
-		if self._try_start_native() or (fcntl is not None and self._open_multi()):
+		if self._try_start_native():
+			self.active = True
+			return
+
+		if fcntl is not None and self._open_multi():
 			self.active = True
 			timer = self._timer["obj"]
 			if hasattr(timer, "callback"):
 				timer.callback.append(self._on_timeout)
 			elif hasattr(timer, "timeout"):
 				self._timer["conn"] = timer.timeout.connect(self._on_timeout)
-			timer.start(150 if self._proc is not None else self._interval, False)
+			timer.start(self._interval, False)
 
 	def _try_start_native(self):
 		helper = _find_native_helper()
 		if not helper:
 			return False
 		try:
-			cmd = [
-				helper,
-				"multi",
-				str(self._interval),
-				str(self._buf_size),
-				"1" if self._payload_only else "0",
-			] + [str(p) for p in self._pids]
-			proc = subprocess.Popen(
-				cmd,
-				stdout=subprocess.PIPE,
-				stderr=subprocess.DEVNULL,
-				text=True,
-				bufsize=1,
-			)
-			self._proc = proc
+			con = eConsoleAppContainer()
+			self._con = con
+			self._line_buf = ""
+			self._con_conns = [
+				_bind_signal(con.dataAvail, self._on_console_data),
+				_bind_signal(con.appClosed, self._on_console_closed),
+			]
 			self._diag["mode"] = "NATIVE-MULTI_TS"
-			self._thread = threading.Thread(target=self._native_reader, args=(proc,), daemon=True)
-			self._thread.start()
+			pay_flag = 1 if self._payload_only else 0
+			pids_arg = " ".join(str(p) for p in self._pids)
+			cmd = f"{helper} multi {self._interval} {self._buf_size} {pay_flag} {pids_arg}"
+			ret = con.execute(cmd)
+			if ret != 0:
+				self._close_console()
+				return False
 			return True
-		except OSError as exc:
+		except Exception as exc:
 			self._diag["error"] = str(exc)
-			self._proc = None
+			self._close_console()
 			return False
 
-	def _native_reader(self, proc):
-		try:
-			for line in proc.stdout:
-				raw = line.strip()
-				if raw.startswith("MULTI "):
-					body = raw[6:]
-					dev = "-"
-					if " | " in body:
-						body, dev = body.split(" | ", 1)
-					rates = {}
-					for tok in body.split():
-						if ":" in tok:
-							ps, ks = tok.split(":", 1)
+	def _on_console_data(self, data):
+		if not self.active:
+			return
+		if isinstance(data, bytes):
+			data = data.decode("utf-8", "ignore")
+		self._line_buf += data
+		while "\n" in self._line_buf:
+			line, self._line_buf = self._line_buf.split("\n", 1)
+			raw = line.strip()
+			if raw.startswith("MULTI "):
+				body = raw[6:]
+				dev = "-"
+				if " | " in body:
+					body, dev = body.split(" | ", 1)
+				rates = {}
+				for tok in body.split():
+					if ":" in tok:
+						ps, ks = tok.split(":", 1)
+						try:
 							rates[int(ps)] = int(ks)
-					self._diag["dev"] = dev
-					self._diag["got_data"] = self._diag["got_data"] or any(v > 0 for v in rates.values())
-					self._pending = rates
-				elif raw.startswith("ERR"):
-					self._diag["error"] = raw[4:].strip()
-					break
-		except (OSError, ValueError):
-			pass
+						except ValueError:
+							pass
+				self._diag["dev"] = dev
+				self._diag["got_data"] = self._diag["got_data"] or any(v > 0 for v in rates.values())
+				for cb in list(self.callback):
+					cb(rates, 1)
+			elif raw.startswith("ERR"):
+				self._diag["error"] = raw[4:].strip()
+
+	def _on_console_closed(self, retval):
+		pass
+
+	def _close_console(self):
+		con = self._con
+		self._con = None
+		if con is not None:
+			try:
+				_unbind_signal(con.dataAvail, self._on_console_data)
+				_unbind_signal(con.appClosed, self._on_console_closed)
+			except Exception:
+				pass
+			try:
+				con.sendCtrlC()
+			except Exception:
+				pass
+			try:
+				con.kill()
+			except Exception:
+				pass
+		self._con_conns = []
+		self._line_buf = ""
 
 	def get_diag(self):
 		return dict(self._diag, pids=list(self._pids), scale=round(self._scale, 4))
@@ -554,14 +610,6 @@ class PyMultiPidCalculator:
 	def _on_timeout(self):
 		if not self.active:
 			return
-		if self._proc is not None:
-			rates = self._pending
-			self._pending = None
-			if rates is not None:
-				for cb in list(self.callback):
-					cb(rates, 1)
-			return
-
 		now = monotonic()
 		elapsed = now - self._ts
 		self._ts = now
@@ -590,17 +638,7 @@ class PyMultiPidCalculator:
 			timer.callback.remove(self._on_timeout)
 		self._timer["conn"] = None
 		self._stop_ev.set()
-		proc = self._proc
-		self._proc = None
-		if proc is not None:
-			try:
-				proc.terminate()
-				proc.wait(timeout=0.3)
-			except (OSError, subprocess.TimeoutExpired):
-				try:
-					proc.kill()
-				except OSError:
-					pass
+		self._close_console()
 		fd = self._fd
 		self._fd = -1
 		if fd >= 0:

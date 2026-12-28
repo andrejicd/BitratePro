@@ -1,12 +1,12 @@
 import json
 import os
-import subprocess
 import threading
 import time
 import urllib.error
 import urllib.request
 
 from enigma import eTimer
+from Components.Console import Console
 from Screens.MessageBox import MessageBox
 from Screens.Standby import TryQuitMainloop
 
@@ -77,7 +77,37 @@ def _run_on_main(callback):
 
 
 def _install_ipk_on_box(session, dl_url, remote_ver):
-	def _worker():
+	def _finish(err_msg):
+		if os.path.exists(UPDATE_IPK_PATH):
+			try:
+				os.remove(UPDATE_IPK_PATH)
+			except OSError:
+				pass
+		_CHECK_STATE["busy"] = False
+		if err_msg:
+			session.open(MessageBox, tr("upd_err_install") + err_msg, MessageBox.TYPE_ERROR, timeout=8)
+			return
+
+		def _on_restart(answer):
+			if answer:
+				session.open(TryQuitMainloop, 3)
+
+		session.openWithCallback(
+			_on_restart,
+			MessageBox,
+			tr("upd_done_restart") % remote_ver,
+			MessageBox.TYPE_YESNO,
+		)
+
+	def _on_opkg_done(result, retval, extra_args=None):
+		err_msg = None
+		if retval != 0:
+			if isinstance(result, bytes):
+				result = result.decode("utf-8", "replace")
+			err_msg = (str(result or "") or f"opkg exit code {retval}").strip()
+		_finish(err_msg)
+
+	def _download_worker():
 		err_msg = None
 		try:
 			req = urllib.request.Request(dl_url, headers={"User-Agent": f"BitratePro/{__version__}"})
@@ -87,44 +117,21 @@ def _install_ipk_on_box(session, dl_url, remote_ver):
 				raise RuntimeError("Downloaded file is empty")
 			with open(UPDATE_IPK_PATH, "wb") as out_file:
 				out_file.write(payload)
-			proc = subprocess.run(
-				["opkg", "install", "--force-reinstall", UPDATE_IPK_PATH],
-				capture_output=True,
-				text=True,
-				check=False,
-			)
-			if proc.returncode != 0:
-				err_msg = (proc.stderr or proc.stdout or f"opkg exit code {proc.returncode}").strip()
 		except (OSError, urllib.error.URLError, RuntimeError, ValueError) as exc:
 			err_msg = str(exc)
-		finally:
-			if os.path.exists(UPDATE_IPK_PATH):
-				try:
-					os.remove(UPDATE_IPK_PATH)
-				except OSError:
-					pass
 
-		def _done():
-			_CHECK_STATE["busy"] = False
+		def _after_dl():
 			if err_msg:
-				session.open(MessageBox, tr("upd_err_install") + err_msg, MessageBox.TYPE_ERROR, timeout=8)
+				_finish(err_msg)
 				return
+			console = Console()
+			_CHECK_STATE["console"] = console
+			console.ePopen(f"opkg install --force-reinstall {UPDATE_IPK_PATH}", _on_opkg_done)
 
-			def _on_restart(answer):
-				if answer:
-					session.open(TryQuitMainloop, 3)
-
-			session.openWithCallback(
-				_on_restart,
-				MessageBox,
-				tr("upd_done_restart") % remote_ver,
-				MessageBox.TYPE_YESNO,
-			)
-
-		_run_on_main(_done)
+		_run_on_main(_after_dl)
 
 	_CHECK_STATE["busy"] = True
-	threading.Thread(target=_worker, daemon=True).start()
+	threading.Thread(target=_download_worker, daemon=True).start()
 
 
 def check_for_update(session, auto_check=False):
