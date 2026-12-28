@@ -89,6 +89,66 @@ def _bind_signal(sig, fn):
 	return None
 
 
+_REAPING_CONTAINERS = {}
+
+
+def _retire_console(con, on_data, on_closed):
+	if con is None:
+		return
+	try:
+		_unbind_signal(con.dataAvail, on_data)
+		_unbind_signal(con.appClosed, on_closed)
+	except Exception:
+		pass
+	key = id(con)
+	entry = {"con": con, "timer": None, "conn": None}
+	_REAPING_CONTAINERS[key] = entry
+
+	def _reaped(retval=0):
+		rec = _REAPING_CONTAINERS.pop(key, None)
+		if not rec:
+			return
+		tm = rec.get("timer")
+		if tm is not None:
+			try:
+				tm.stop()
+			except Exception:
+				pass
+			try:
+				if hasattr(tm, "callback") and _reaped in tm.callback:
+					tm.callback.remove(_reaped)
+			except Exception:
+				pass
+		c = rec.get("con")
+		if c is not None:
+			try:
+				_unbind_signal(c.appClosed, _reaped)
+			except Exception:
+				pass
+		rec.clear()
+
+	try:
+		_bind_signal(con.appClosed, _reaped)
+	except Exception:
+		pass
+	try:
+		con.sendCtrlC()
+	except Exception:
+		pass
+	try:
+		con.kill()
+	except Exception:
+		pass
+	# Safety fallback: release container if appClosed never fires after 3s
+	try:
+		t = eTimer()
+		entry["timer"] = t
+		entry["conn"] = _bind_signal(t.timeout, _reaped) if not hasattr(t, "callback") else _bind_signal(t.callback, _reaped)
+		t.start(3000, True)
+	except Exception:
+		pass
+
+
 def _unbind_signal(sig, fn):
 	try:
 		if hasattr(sig, "remove") and fn in sig:
@@ -158,7 +218,7 @@ class PyBitrateCalculator:
 			self._cfg["last_mode"] = "NATIVE"
 			self._cfg["last_buf"] = self._cfg["buf_size"]
 			pay_flag = 1 if self._cfg["payload_only"] else 0
-			cmd = f"{helper} single {self._cfg['pid']} {self._cfg['interval']} {self._cfg['buf_size']} {pay_flag}"
+			cmd = f"exec {helper} single {self._cfg['pid']} {self._cfg['interval']} {self._cfg['buf_size']} {pay_flag}"
 			ret = con.execute(cmd)
 			if ret != 0:
 				self._close_console()
@@ -199,20 +259,7 @@ class PyBitrateCalculator:
 	def _close_console(self):
 		con = self._con
 		self._con = None
-		if con is not None:
-			try:
-				_unbind_signal(con.dataAvail, self._on_console_data)
-				_unbind_signal(con.appClosed, self._on_console_closed)
-			except Exception:
-				pass
-			try:
-				con.sendCtrlC()
-			except Exception:
-				pass
-			try:
-				con.kill()
-			except Exception:
-				pass
+		_retire_console(con, self._on_console_data, self._on_console_closed)
 		self._con_conns = []
 		self._line_buf = ""
 
@@ -453,7 +500,7 @@ class PyMultiPidCalculator:
 			self._diag["mode"] = "NATIVE-MULTI_TS"
 			pay_flag = 1 if self._payload_only else 0
 			pids_arg = " ".join(str(p) for p in self._pids)
-			cmd = f"{helper} multi {self._interval} {self._buf_size} {pay_flag} {pids_arg}"
+			cmd = f"exec {helper} multi {self._interval} {self._buf_size} {pay_flag} {pids_arg}"
 			ret = con.execute(cmd)
 			if ret != 0:
 				self._close_console()
@@ -499,20 +546,7 @@ class PyMultiPidCalculator:
 	def _close_console(self):
 		con = self._con
 		self._con = None
-		if con is not None:
-			try:
-				_unbind_signal(con.dataAvail, self._on_console_data)
-				_unbind_signal(con.appClosed, self._on_console_closed)
-			except Exception:
-				pass
-			try:
-				con.sendCtrlC()
-			except Exception:
-				pass
-			try:
-				con.kill()
-			except Exception:
-				pass
+		_retire_console(con, self._on_console_data, self._on_console_closed)
 		self._con_conns = []
 		self._line_buf = ""
 
