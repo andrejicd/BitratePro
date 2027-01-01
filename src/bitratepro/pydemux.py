@@ -89,66 +89,6 @@ def _bind_signal(sig, fn):
 	return None
 
 
-_REAPING_CONTAINERS = {}
-
-
-def _retire_console(con, on_data, on_closed):
-	if con is None:
-		return
-	try:
-		_unbind_signal(con.dataAvail, on_data)
-		_unbind_signal(con.appClosed, on_closed)
-	except Exception:
-		pass
-	key = id(con)
-	entry = {"con": con, "timer": None, "conn": None}
-	_REAPING_CONTAINERS[key] = entry
-
-	def _reaped(retval=0):
-		rec = _REAPING_CONTAINERS.pop(key, None)
-		if not rec:
-			return
-		tm = rec.get("timer")
-		if tm is not None:
-			try:
-				tm.stop()
-			except Exception:
-				pass
-			try:
-				if hasattr(tm, "callback") and _reaped in tm.callback:
-					tm.callback.remove(_reaped)
-			except Exception:
-				pass
-		c = rec.get("con")
-		if c is not None:
-			try:
-				_unbind_signal(c.appClosed, _reaped)
-			except Exception:
-				pass
-		rec.clear()
-
-	try:
-		_bind_signal(con.appClosed, _reaped)
-	except Exception:
-		pass
-	try:
-		con.sendCtrlC()
-	except Exception:
-		pass
-	try:
-		con.kill()
-	except Exception:
-		pass
-	# Safety fallback: release container if appClosed never fires after 3s
-	try:
-		t = eTimer()
-		entry["timer"] = t
-		entry["conn"] = _bind_signal(t.timeout, _reaped) if not hasattr(t, "callback") else _bind_signal(t.callback, _reaped)
-		t.start(3000, True)
-	except Exception:
-		pass
-
-
 def _unbind_signal(sig, fn):
 	try:
 		if hasattr(sig, "remove") and fn in sig:
@@ -157,6 +97,130 @@ def _unbind_signal(sig, fn):
 			sig.get().remove(fn)
 	except (ValueError, TypeError):
 		pass
+
+
+class _NativeServer:
+	"""Single persistent bitratepro_calc server process: 0 zombies, 0 fork/zap."""
+
+	def __init__(self):
+		self._con = None
+		self._conns = []
+		self._running = False
+		self._line_buf = ""
+		self._next_id = 1
+		self._handlers = {}
+
+	def _ensure_started(self):
+		if self._running and self._con is not None:
+			return True
+		helper = _find_native_helper()
+		if not helper:
+			return False
+		try:
+			con = eConsoleAppContainer()
+			self._con = con
+			self._line_buf = ""
+			self._conns = [
+				_bind_signal(con.dataAvail, self._on_data),
+				_bind_signal(con.appClosed, self._on_closed),
+			]
+			ret = con.execute(f"exec {helper} server")
+			if ret != 0:
+				self._reset()
+				return False
+			self._running = True
+			return True
+		except Exception:
+			self._reset()
+			return False
+
+	def _reset(self):
+		con = self._con
+		self._con = None
+		self._running = False
+		self._line_buf = ""
+		if con is not None:
+			try:
+				_unbind_signal(con.dataAvail, self._on_data)
+				_unbind_signal(con.appClosed, self._on_closed)
+			except Exception:
+				pass
+		self._conns = []
+
+	def _send(self, line):
+		con = self._con
+		if con is None or not self._running:
+			return False
+		payload = (line + "\n").encode("ascii")
+		try:
+			con.write(payload)
+			return True
+		except TypeError:
+			try:
+				con.write(line + "\n")
+				return True
+			except Exception:
+				return False
+		except Exception:
+			return False
+
+	def add_single(self, pid, interval_ms, buf_size, payload_only, handler):
+		if not self._ensure_started():
+			return None
+		sid = self._next_id
+		self._next_id += 1
+		self._handlers[sid] = handler
+		pay = 1 if payload_only else 0
+		if not self._send(f"ADD {sid} single {pid} {interval_ms} {buf_size} {pay}"):
+			self._handlers.pop(sid, None)
+			return None
+		return sid
+
+	def add_multi(self, pids, interval_ms, buf_size, payload_only, handler):
+		if not self._ensure_started():
+			return None
+		sid = self._next_id
+		self._next_id += 1
+		self._handlers[sid] = handler
+		pay = 1 if payload_only else 0
+		pstr = " ".join(str(p) for p in pids)
+		if not self._send(f"ADD {sid} multi {interval_ms} {buf_size} {pay} {pstr}"):
+			self._handlers.pop(sid, None)
+			return None
+		return sid
+
+	def remove(self, sid):
+		if sid is None:
+			return
+		self._handlers.pop(sid, None)
+		if self._running:
+			self._send(f"DEL {sid}")
+
+	def _on_data(self, data):
+		if isinstance(data, bytes):
+			data = data.decode("utf-8", "ignore")
+		self._line_buf += data
+		while "\n" in self._line_buf:
+			line, self._line_buf = self._line_buf.split("\n", 1)
+			raw = line.strip()
+			if not raw.startswith("S "):
+				continue
+			parts = raw.split(" ", 3)
+			if len(parts) < 4:
+				continue
+			try:
+				sid = int(parts[1])
+			except ValueError:
+				continue
+			handler = self._handlers.get(sid)
+			if handler is not None:
+				handler(parts[2], parts[3])
+
+	def _on_closed(self, retval):
+		self._reset()
+
+
+_SERVER = _NativeServer()
 
 
 class PyBitrateCalculator:
@@ -182,16 +246,24 @@ class PyBitrateCalculator:
 			"last_error": "",
 		}
 		self._rt = {"fd": -1, "bytes": 0, "ts": monotonic(), "thread": None, "stop_ev": threading.Event()}
-		self._con = None
-		self._con_conns = []
-		self._line_buf = ""
+		self._slot_id = None
 		self._timer = {"obj": eTimer(), "conn": None}
 
 		if not (0 <= pid < 0x1FFF or pid == 0x2000):
 			self._cfg["last_error"] = "invalid pid"
 			return
 
-		if self._try_start_native():
+		sid = _SERVER.add_single(
+			self._cfg["pid"],
+			self._cfg["interval"],
+			self._cfg["buf_size"],
+			self._cfg["payload_only"],
+			self._on_server_msg,
+		)
+		if sid is not None:
+			self._slot_id = sid
+			self._cfg["last_mode"] = "NATIVE"
+			self._cfg["last_buf"] = self._cfg["buf_size"]
 			self.active = True
 			return
 
@@ -203,65 +275,23 @@ class PyBitrateCalculator:
 			self.active = True
 			self._bind_and_start_timer()
 
-	def _try_start_native(self):
-		helper = _find_native_helper()
-		if not helper:
-			return False
-		try:
-			con = eConsoleAppContainer()
-			self._con = con
-			self._line_buf = ""
-			self._con_conns = [
-				_bind_signal(con.dataAvail, self._on_console_data),
-				_bind_signal(con.appClosed, self._on_console_closed),
-			]
-			self._cfg["last_mode"] = "NATIVE"
-			self._cfg["last_buf"] = self._cfg["buf_size"]
-			pay_flag = 1 if self._cfg["payload_only"] else 0
-			cmd = f"exec {helper} single {self._cfg['pid']} {self._cfg['interval']} {self._cfg['buf_size']} {pay_flag}"
-			ret = con.execute(cmd)
-			if ret != 0:
-				self._close_console()
-				return False
-			return True
-		except Exception as exc:
-			self._cfg["last_error"] = str(exc)
-			self._close_console()
-			return False
-
-	def _on_console_data(self, data):
+	def _on_server_msg(self, kind, body):
 		if not self.active:
 			return
-		if isinstance(data, bytes):
-			data = data.decode("utf-8", "ignore")
-		self._line_buf += data
-		while "\n" in self._line_buf:
-			line, self._line_buf = self._line_buf.split("\n", 1)
-			parts = line.strip().split()
-			if not parts:
-				continue
-			if parts[0] == "RATE" and len(parts) >= 4:
+		if kind == "RATE":
+			parts = body.split()
+			if len(parts) >= 3:
 				try:
-					kbps = int(parts[1])
+					kbps = int(parts[0])
 				except ValueError:
-					continue
-				self._cfg["last_dev"] = parts[2]
-				self._cfg["last_mode"] = parts[3]
+					return
+				self._cfg["last_dev"] = parts[1]
+				self._cfg["last_mode"] = parts[2]
 				self._cfg["got_data"] = self._cfg["got_data"] or kbps > 0
 				for cb in list(self.callback):
 					cb(kbps, 1)
-			elif parts[0] == "ERR":
-				self._cfg["last_error"] = " ".join(parts[1:])
-
-	def _on_console_closed(self, retval):
-		pass
-
-	def _close_console(self):
-		con = self._con
-		self._con = None
-		_retire_console(con, self._on_console_data, self._on_console_closed)
-		self._con_conns = []
-		self._line_buf = ""
+		elif kind == "ERR":
+			self._cfg["last_error"] = body
 
 	def get_diag(self):
 		return {
@@ -370,7 +400,9 @@ class PyBitrateCalculator:
 
 	def _close_demux(self):
 		self._rt["stop_ev"].set()
-		self._close_console()
+		if self._slot_id is not None:
+			_SERVER.remove(self._slot_id)
+			self._slot_id = None
 		fd = self._rt["fd"]
 		self._rt["fd"] = -1
 		if fd >= 0:
@@ -438,7 +470,7 @@ class PyBitrateCalculator:
 
 
 class PyMultiPidCalculator:
-	"""Single-FD TS demux reader using DMX_ADD_PID (native C helper via eConsoleAppContainer with Python fallback)."""
+	"""Single-FD TS demux reader using DMX_ADD_PID (persistent native server with Python fallback)."""
 
 	def __init__(self, pids, refreshinterval=1000, buffer_size=524288, payload_only=True):
 		self.callback = []
@@ -460,9 +492,7 @@ class PyMultiPidCalculator:
 		self._counts = {p: 0 for p in clean_pids}
 		self._ts = monotonic()
 		self._fd = -1
-		self._con = None
-		self._con_conns = []
-		self._line_buf = ""
+		self._slot_id = None
 		self._stop_ev = threading.Event()
 		self._thread = None
 		self._timer = {"obj": eTimer(), "conn": None}
@@ -472,7 +502,16 @@ class PyMultiPidCalculator:
 			self._diag["error"] = "no pids"
 			return
 
-		if self._try_start_native():
+		sid = _SERVER.add_multi(
+			self._pids,
+			self._interval,
+			self._buf_size,
+			self._payload_only,
+			self._on_server_msg,
+		)
+		if sid is not None:
+			self._slot_id = sid
+			self._diag["mode"] = "NATIVE-MULTI_TS"
 			self.active = True
 			return
 
@@ -485,70 +524,27 @@ class PyMultiPidCalculator:
 				self._timer["conn"] = timer.timeout.connect(self._on_timeout)
 			timer.start(self._interval, False)
 
-	def _try_start_native(self):
-		helper = _find_native_helper()
-		if not helper:
-			return False
-		try:
-			con = eConsoleAppContainer()
-			self._con = con
-			self._line_buf = ""
-			self._con_conns = [
-				_bind_signal(con.dataAvail, self._on_console_data),
-				_bind_signal(con.appClosed, self._on_console_closed),
-			]
-			self._diag["mode"] = "NATIVE-MULTI_TS"
-			pay_flag = 1 if self._payload_only else 0
-			pids_arg = " ".join(str(p) for p in self._pids)
-			cmd = f"exec {helper} multi {self._interval} {self._buf_size} {pay_flag} {pids_arg}"
-			ret = con.execute(cmd)
-			if ret != 0:
-				self._close_console()
-				return False
-			return True
-		except Exception as exc:
-			self._diag["error"] = str(exc)
-			self._close_console()
-			return False
-
-	def _on_console_data(self, data):
+	def _on_server_msg(self, kind, body):
 		if not self.active:
 			return
-		if isinstance(data, bytes):
-			data = data.decode("utf-8", "ignore")
-		self._line_buf += data
-		while "\n" in self._line_buf:
-			line, self._line_buf = self._line_buf.split("\n", 1)
-			raw = line.strip()
-			if raw.startswith("MULTI "):
-				body = raw[6:]
-				dev = "-"
-				if " | " in body:
-					body, dev = body.split(" | ", 1)
-				rates = {}
-				for tok in body.split():
-					if ":" in tok:
-						ps, ks = tok.split(":", 1)
-						try:
-							rates[int(ps)] = int(ks)
-						except ValueError:
-							pass
-				self._diag["dev"] = dev
-				self._diag["got_data"] = self._diag["got_data"] or any(v > 0 for v in rates.values())
-				for cb in list(self.callback):
-					cb(rates, 1)
-			elif raw.startswith("ERR"):
-				self._diag["error"] = raw[4:].strip()
-
-	def _on_console_closed(self, retval):
-		pass
-
-	def _close_console(self):
-		con = self._con
-		self._con = None
-		_retire_console(con, self._on_console_data, self._on_console_closed)
-		self._con_conns = []
-		self._line_buf = ""
+		if kind == "MULTI":
+			dev = "-"
+			if " | " in body:
+				body, dev = body.split(" | ", 1)
+			rates = {}
+			for tok in body.split():
+				if ":" in tok:
+					ps, ks = tok.split(":", 1)
+					try:
+						rates[int(ps)] = int(ks)
+					except ValueError:
+						pass
+			self._diag["dev"] = dev
+			self._diag["got_data"] = self._diag["got_data"] or any(v > 0 for v in rates.values())
+			for cb in list(self.callback):
+				cb(rates, 1)
+		elif kind == "ERR":
+			self._diag["error"] = body
 
 	def get_diag(self):
 		return dict(self._diag, pids=list(self._pids), scale=round(self._scale, 4))
@@ -672,7 +668,9 @@ class PyMultiPidCalculator:
 			timer.callback.remove(self._on_timeout)
 		self._timer["conn"] = None
 		self._stop_ev.set()
-		self._close_console()
+		if self._slot_id is not None:
+			_SERVER.remove(self._slot_id)
+			self._slot_id = None
 		fd = self._fd
 		self._fd = -1
 		if fd >= 0:
