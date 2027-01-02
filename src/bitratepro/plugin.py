@@ -991,26 +991,52 @@ class BitrateProScreen(Screen):
 		elif self["picon"].instance:
 			self["picon"].hide()
 
+	@staticmethod
+	def _scale_fe_pct(raw):
+		if raw is None or raw <= 0:
+			return 0
+		if raw <= 100:
+			return int(raw)
+		return min(100, max(0, (int(raw) * 100) // 65536))
+
 	def _refresh_signal(self):
 		if self._state["view_mode"] in ("compact", "medium"):
 			return
 		service = self.session.nav.getCurrentService()
 		fe_info = service.frontendInfo() if (service and hasattr(service, "frontendInfo")) else None
 		snr_pct = agc_pct = 0
+		has_agc = False
 		if fe_info:
 			snr_raw = fe_info.getFrontendInfo(iFrontendInformation.signalQuality)
 			agc_raw = fe_info.getFrontendInfo(iFrontendInformation.signalPower)
-			if snr_raw and snr_raw > 0:
-				snr_pct = min(100, max(0, (snr_raw * 100) // 65536))
+			if not snr_raw or snr_raw <= 0 or not agc_raw or agc_raw <= 0:
+				for fn_name in ("getAll", "getFrontendStatus"):
+					if not hasattr(fe_info, fn_name):
+						continue
+					try:
+						status = (fe_info.getAll(False) if fn_name == "getAll" else fe_info.getFrontendStatus()) or {}
+						if not snr_raw or snr_raw <= 0:
+							snr_raw = status.get("tuner_signal_quality", 0)
+						if not agc_raw or agc_raw <= 0:
+							agc_raw = status.get("tuner_signal_power", 0)
+					except Exception:
+						pass
+					if snr_raw and snr_raw > 0 and agc_raw and agc_raw > 0:
+						break
+			snr_pct = self._scale_fe_pct(snr_raw)
 			if agc_raw and agc_raw > 0:
-				agc_pct = min(100, max(0, (agc_raw * 100) // 65536))
+				agc_pct = self._scale_fe_pct(agc_raw)
+				has_agc = True
 		self._state["last_snr"] = snr_pct
-		self._state["last_agc"] = agc_pct
+		self._state["last_agc"] = agc_pct if has_agc else None
 		self["snr_label"].setText(f"SNR: {snr_pct}%")
 		snr_warn = int(CFG.low_snr_warn.value or 0)
 		self._set_widget_color("snr_label", "#00ff5f56" if (snr_warn > 0 and 0 < snr_pct < snr_warn) else "#00e0e8f0")
 		self["snr_bar"].setValue(snr_pct)
-		self["agc_label"].setText(f"AGC: {agc_pct}%")
+		if has_agc or snr_pct == 0:
+			self["agc_label"].setText(f"AGC: {agc_pct}%")
+		else:
+			self["agc_label"].setText("AGC: N/A")
 		self["agc_bar"].setValue(agc_pct)
 
 	def _spawn_pid_calc(self, pid, dvb_ids, buf_size, callback):
